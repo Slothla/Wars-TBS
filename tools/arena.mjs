@@ -18,7 +18,7 @@ const pct = (a, b) => (b ? Math.round(a / b * 100) + '%' : '-').padStart(4);
 if (process.argv[1]?.endsWith('arena.mjs')) {
   const [mode = 'level', times = 4] = process.argv.slice(2), two = MAPS.filter(m => (m.seats ?? 2) === 2 && m.fold !== 'quad');
   if (mode === 'level') {
-    for (const [a, b] of [['normal', 'easy'], ['elite', 'normal'], ['hard', 'elite'], ['hard', 'normal']]) { let w = 0, k = 0, d = 0; for (const map of two) for (let s = 0; s < +times; s++) { const swap = s % 2, r = match({ map, ai: swap ? [b, a] : [a, b], seed: s * 97 + 5, cos: [['liv'], ['liv']] }); w += r.win === (swap ? 1 : 0); k++; d += r.day; } console.log(`${a} 打 ${b}: 胜 ${pct(w, k)}（${k} 局，平均 ${Math.round(d / k)} 天）`); }
+    for (const [a, b] of [['normal', 'easy'], ['elite', 'normal'], ['hard', 'elite'], ['hard', 'normal'], ['nightmare', 'hard']]) { let w = 0, k = 0, d = 0; for (const map of two) for (let s = 0; s < +times; s++) { const swap = s % 2, r = match({ map, ai: swap ? [b, a] : [a, b], seed: s * 97 + 5, cos: [['liv'], ['liv']] }); w += r.win === (swap ? 1 : 0); k++; d += r.day; } console.log(`${a} 打 ${b}: 胜 ${pct(w, k)}（${k} 局，平均 ${Math.round(d / k)} 天）`); }
   }
   if (mode === 'map') for (const map of MAPS) { const wins = {}, why = {}; let d = 0, ms = 0; for (let s = 0; s < +times; s++) { const seats = map.fold === 'quad' ? 4 : map.seats ?? 2, r = match({ map, seed: s * 131 + 3, cos: Array(seats).fill(['lucky']), ai: Array(seats).fill('hard') }); wins[r.win] = (wins[r.win] ?? 0) + 1; why[r.why] = (why[r.why] ?? 0) + 1; d += r.day; ms += r.ms; } console.log(map.name.padEnd(8), JSON.stringify(wins), JSON.stringify(why), `平均 ${Math.round(d / times)} 天，${Math.round(ms / times)} 毫秒`); }
   if (mode === 'co') {

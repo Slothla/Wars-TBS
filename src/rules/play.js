@@ -118,8 +118,8 @@ function battle(g, a, b, ev) {
     const on = x.on === b.id ? b : a, by = on === b ? pa : pb, n = lose(g, on, x.was, by), fee = Math.round(n * (coOf(by).cut ?? 0) / 100) * 100;
     if (fee) { by.funds += fee; ev.push({ t: 'pay', p: by.i, n: fee, why: '开票', c: on === b ? bc : ac }); }
   }
-  if (b.hp <= 0) remove(g, b, ev);
-  if (a.hp <= 0) remove(g, a, ev);
+  if (b.hp <= 0) { remove(g, b, ev); delete pa.mem?.[b.id]; }                                  // 亲手打死的，电脑就不用在战雾里惦记了
+  if (a.hp <= 0) { remove(g, a, ev); delete pb.mem?.[a.id]; }
   else if (b.hp <= 0 && !a.again && coOf(pa).again?.(a.k, pa.pow)) { a.again = true; a.done = false; ev.push({ t: 'again', u: a.id }); }
   check(g, ev);
 }

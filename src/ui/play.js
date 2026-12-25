@@ -13,7 +13,8 @@ import { dropSpots } from '../rules/play.js';
 import { reach, pathTo, stopAt, stepCost, moveOf } from '../rules/move.js';
 import { canHit, canRoll, farthest, forecast, inRange, starsAt } from '../rules/fight.js';
 import { menuAt, terrain, ten, coOf, foes, powersReady } from '../rules/game.js';
-import { think } from '../ai/brain.js';
+import { LEVEL_NAME, think } from '../ai/brain.js';
+import { ponder } from '../ai/ahead.js';
 import { sound } from '../audio.js';
 
 const enemies = () => S.g.units.filter(u => foes(S.g, u.p, S.me) && seen(u));
@@ -139,6 +140,18 @@ export function end(swap) {
 export async function cast(lv) { if (!myTurn() || S.mode === 'busy') return; const g = S.g, u = S.sel; sound('tap'); await order({ do: 'power', lv }); if (u && S.g === g && S.mode === 'idle' && myTurn() && g.by.get(u.id) === u && !u.done) pick(u, true); }
 export function nextUnit() { if (!myTurn() || S.mode === 'busy') return; const list = S.g.units.filter(u => u.p === S.me && !u.done); if (!list.length) return; S.turnI = ((S.turnI ?? -1) + 1) % list.length; const u = list[S.turnI]; S.board.goal.x = S.board.x(u.c); S.board.goal.z = S.board.z(u.c); S.board.tidy(); S.board.point(u.c); pick(u); }
 
+// 噩梦动手前要推演一会儿。每次只想几毫秒就让一让，画面照样动、镜头照样拖得动；想得久了就说一声推到第几种
+const breathe = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
+async function muse(g, level, alive) {
+  if (level !== 'nightmare') return level; const it = ponder(g), t0 = performance.now(); let t = t0, slice = 9, said = 0, r;
+  while (!(r = it.next()).done) {
+    if (performance.now() - t < slice) continue;
+    const [i, n] = r.value; if (i !== said && performance.now() - t0 > 500) { said = i; say(`${LEVEL_NAME[level]}在推演，第 ${i} / ${n} 种打法`, 0); }
+    const q = performance.now(); await breathe(); if (!alive()) break; t = performance.now(); slice = Math.min(60, Math.max(9, t - q));      // 画一帧花多久就接着想多久，慢机器上才不会光顾着画
+  }
+  if (said) say(''); return r.value;
+}
+
 // ── 轮到谁 ──
 export async function next() {
   const g = S.g, run = ++S.run, p = g.players[g.turn]; S.fast = false; S.board.skip = false; S.sure = false; S.told = '';
@@ -148,13 +161,14 @@ export async function next() {
     if (S.me !== p.i) { const many = g.players.filter(human).length > 1; if (many && g.fog && !S.demo) await S.ui.curtain(p); S.me = p.i; S.known = S.knownBy[p.i]; card(null); S.board.point(null); settle(); }
     if (S.g !== g || S.run !== run) return; clear(); refresh(); save(); const ready = powersReady(p); if (ready.length) { S.told = ready.join(); sound('ready'); } return;
   }
-  S.eye ??= { ...S.board.goal, hand: S.board.hand, me: S.me }; S.mode = 'busy'; clear('busy'); refresh(); const brain = think(g, p.ai); let first = true;
-  while (S.g === g && S.run === run) {
-    await new Promise(r => setTimeout(r, first ? 60 : S.demo ? 260 : 0)); first = false; if (S.g !== g || S.run !== run) return; const { value: cmd, done } = brain.next(); if (done || !cmd) break;
+  S.eye ??= { ...S.board.goal, hand: S.board.hand, me: S.me }; S.mode = 'busy'; clear('busy'); refresh(); const alive = () => S.g === g && S.run === run;
+  await new Promise(r => setTimeout(r, 60)); if (!alive()) return; const level = await muse(g, p.ai, alive); if (!alive()) return; const brain = think(g, level); let first = true;
+  while (alive()) {
+    if (!first) { await new Promise(r => setTimeout(r, S.demo ? 260 : 0)); if (!alive()) return; } first = false; const { value: cmd, done } = brain.next(); if (done || !cmd) break;
     let ev; try { ev = play(g, cmd); } catch (e) { console.error('对手下了个走不通的命令', cmd, e); settle(); ev = null; if (cmd.do === 'end') break; continue; }
-    if (!S.demo) save(); await show(ev); if (S.g !== g || S.run !== run) return; if (g.over) return S.ui.finish(); if (g.turn !== p.i) break;
+    if (!S.demo) save(); await show(ev); if (!alive()) return; if (g.over) return S.ui.finish(); if (g.turn !== p.i) break;
   }
-  if (S.g !== g || S.run !== run) return; if (g.turn === p.i && !g.over) { const ev = play(g, { do: 'end' }); await show(ev); if (g.over) return S.ui.finish(); }
+  if (!alive()) return; if (g.turn === p.i && !g.over) { const ev = play(g, { do: 'end' }); await show(ev); if (g.over) return S.ui.finish(); }
   next();
 }
 export { danger, paint };

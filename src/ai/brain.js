@@ -14,6 +14,7 @@ import { sees } from '../rules/sight.js';
 import { reach, pathTo, stopAt, stepCost, moveOf, canCarry, canJoin } from '../rules/move.js';
 import { hurt, expect, canHit, farthest, canRoll, inRange, midLuck } from '../rules/fight.js';
 import { dropSpots } from '../rules/play.js';
+import { ponder } from './ahead.js';
 
 // 脾气。noise 手抖  build 会不会看对面造什么来造  patience 攒大招的耐心
 // cage 怕贵家伙被围死，老兵以下是 0
@@ -44,11 +45,13 @@ export const LEVELS = {
   normal: NORMAL,
   elite: mix(NORMAL, BASE, 0.4),                       // 老兵和名将差得太远，中间掺一档。试过 0.4、0.5、0.6，0.4 离两头最匀
   hard: BASE,
+  nightmare: BASE,                                     // 脾气跟名将一样，差别是出手前先推演，见 ahead.js
 };
-export const LEVEL_NAME = { easy: '新兵', normal: '老兵', elite: '精锐', hard: '名将' };
+export const LEVEL_NAME = { easy: '新兵', normal: '老兵', elite: '精锐', hard: '名将', nightmare: '噩梦' };
 
 // 从 goal 走到各格要花多少（不管路上有没有人）。哪里能走一局里不会变，算一次一直用
 const roads = new WeakMap();
+export const share = (g, h) => { let all = roads.get(g); if (!all) roads.set(g, all = {}); roads.set(h, all); };        // h 是 g 的替身，地图一样，路就别重算了
 function far(g, walk, goal) {
   let all = roads.get(g); if (!all) roads.set(g, all = {});
   const list = all[walk] ??= []; let out = list[goal];
@@ -64,16 +67,18 @@ function far(g, walk, goal) {
 }
 const baseHit = (a, b) => (a.ammo && MAIN[a.i][b.i]) || SIDE[a.i][b.i];     // 兵种对兵种，表上的数
 
+const FADE = [];                                                             // 路远打的折，按走几步存着，免得反复算乘方
+
 class Mind {
   constructor(g, level) {
-    this.g = g; this.me = g.players[g.turn]; this.P = typeof level === 'object' ? { ...BASE, ...level } : LEVELS[level] ?? LEVELS.normal; this.team = this.me.team; this.salt = (g.rng ^ (g.day * 7919)) >>> 0;
+    this.g = g; this.me = g.players[g.turn]; this.P = typeof level === 'object' ? { ...BASE, ...level } : LEVELS[level] ?? LEVELS.normal; this.team = this.me.team; this.walks = new Map(); this.salt = (g.rng ^ (g.day * 7919)) >>> 0;
     this.look();
   }
   jitter() { if (!this.P.noise) return 1; this.salt = (Math.imul(this.salt, 1664525) + 1013904223) >>> 0; return 1 + (this.salt / 4294967296 - 0.5) * 2 * this.P.noise; }
 
-  // 看一眼战场
+  // 看一眼战场。局面没动过（tick 没变）就不用重看，下面 plan、crowd 也一样
   look() {
-    const g = this.g, G = g.geo, me = this.me;
+    const g = this.g, G = g.geo, me = this.me; if (this.seen === g.tick) return; this.seen = g.tick; this.planned = this.crowded = -1;
     this.mine = g.units.filter(u => u.p === me.i);
     this.foe = g.units.filter(u => foes(g, u.p, me.i) && !g.players[u.p].out && sees(g, this.team, u));
     if (g.fog) {                                             // 记住见过的，三天没再见就忘
@@ -85,8 +90,10 @@ class Mind {
     // 家底比对面厚就胆大，该收尾时别磨蹭；落了下风就缩一点
     const sum = l => l.reduce((n, u) => n + (u.k.range ? u.k.cost * u.hp / 100 : 0), 0), us = sum(this.mine) + 1, them = Math.max(sum(this.foe.concat(this.ghosts)), g.fog ? us * 0.45 : 0) + 1;
     this.mood = Math.min(1.25, Math.max(0.12, (them / us) ** this.P.bold));
-    this.zones(); this.goals = null; this.value = null;
+    this.zones();
   }
+  // u 现在能走到哪。同一刻里问几遍都只算一次
+  walk(u) { let r = this.walks.get(u); if (!r || r.tick !== this.g.tick) { r = reach(this.g, u); r.tick = this.g.tick; this.walks.set(u, r); } return r; }
   // 走了一步之后再瞄一眼：看得见的敌人变没变（打死了、潜艇丢了、战雾里冒出来一个）
   glance() {
     const g = this.g, was = this.foe.map(u => u.id).join(); this.mine = g.units.filter(u => u.p === this.me.i); this.foe = g.units.filter(u => foes(g, u.p, this.me.i) && sees(g, this.team, u));
@@ -96,7 +103,7 @@ class Mind {
   zones() {
     const g = this.g, G = g.geo; this.zone = []; const step = this.step = new Uint8Array(G.n);     // step 下回合有几队敌人站得过来
     for (const e of [...this.foe, ...this.ghosts]) {
-      const walk = e.ghost || (!this.P.cage && (!e.k.range || e.k.indirect)) ? null : reach(g, e); if (walk && this.P.cage) for (const c of walk.list) if (!g.grid[c] || g.grid[c] === e) step[c]++;
+      const walk = e.ghost || (!this.P.cage && (!e.k.range || e.k.indirect)) ? null : this.walk(e); if (walk && this.P.cage) for (const c of walk.list) if (!g.grid[c] || g.grid[c] === e) step[c]++;
       if (!e.k.range) continue;
       const z = new Uint8Array(G.n);
       if (e.k.indirect) for (const c of G.ring(e.c, e.k.range[0], farthest(g, e))) z[c] = 1;
@@ -106,7 +113,7 @@ class Mind {
     }
     this.expo = new Map();
     const f = this.F = new Float32Array(G.n), h = this.E = new Float32Array(G.n);
-    for (const [list, into] of [[this.mine, f], [this.foe, h]]) for (const u of list) if (u.k.range) { const v = u.k.cost * u.hp / 100; for (let c = 0; c < G.n; c++) { const d = G.dist(c, u.c); if (d < 10) into[c] += v * (10 - d) / 10; } }
+    for (const [list, into] of [[this.mine, f], [this.foe, h]]) for (const u of list) if (u.k.range) { const v = u.k.cost * u.hp / 100; for (const c of G.ring(u.c, 0, 9)) into[c] += v * (10 - G.dist(c, u.c)) / 10; }
   }
   // u 站在 c，下回合大概会被打掉几成（0~1）
   risk(u, c) {
@@ -157,7 +164,7 @@ class Mind {
 
   // 每队的目标：[格子, 值多少钱, 要靠多近算到]
   plan() {
-    const g = this.g, G = g.geo, me = this.me, goals = new Map(); this.goals = goals;
+    const g = this.g, G = g.geo, me = this.me, goals = new Map(); if (this.planned === g.tick) return; this.planned = g.tick; this.goals = goals; this.sorted = new Map();
     const targets = []; for (let c = 0; c < G.n; c++) if (terrain(g, c).hold && (g.own[c] < 0 || foes(g, g.own[c], me.i))) targets.push(c);
     this.targets = targets;
     // 步兵一人认领一个据点
@@ -197,11 +204,13 @@ class Mind {
       if (!list.length && this.mine.length > 1) { let best = null; for (const o of this.mine) if (o !== u && o.k.range && !o.k.foot) { const v = this.F[o.c]; if (!best || v > best[0]) best = [v, o.c]; } if (best) list.push([best[1], 600, 2]); }
     }
   }
+  // 站在 c，离最诱人的目标还差多少。目标从贵到便宜排好，后面的再近也不如手里这个就不用看了
   aim(u, c) {
-    const g = this.g; let best = 0;
-    for (const [goal, v, near] of this.goals.get(u) ?? []) {
-      const d = far(g, u.k.walk, goal)[c]; if (d >= 999) continue;
-      const x = v * this.P.pull ** (Math.max(0, d - near) / u.k.move); if (x > best) best = x;
+    let list = this.sorted.get(u), best = 0; if (!list) this.sorted.set(u, list = (this.goals.get(u) ?? []).map(([goal, v, near]) => [far(this.g, u.k.walk, goal), v, near]).sort((a, b) => b[1] - a[1]));
+    const fade = FADE[u.k.move] ??= []; if (fade.pull !== this.P.pull) { fade.length = 0; fade.pull = this.P.pull; }
+    for (const [way, v, near] of list) {
+      if (v <= best) break; const d = way[c]; if (d >= 999) continue;
+      const k = d > near ? d - near : 0, x = v * (fade[k] ??= this.P.pull ** (k / u.k.move)); if (x > best) best = x;
     }
     return best;
   }
@@ -217,7 +226,7 @@ class Mind {
 
   // 一队的全部选择里最好的两个：最好的动作，和只是走走站站的最好结果
   options(u) {
-    const g = this.g, G = g.geo, me = this.me, r = reach(g, u), roll = canRoll(g, u), co = coOf(me);
+    const g = this.g, G = g.geo, me = this.me, r = this.walk(u), roll = canRoll(g, u), co = coOf(me);
     let act = null, stay = null;
     const offer = (score, cmd) => { score *= 1; if (!act || score > act.score) act = { score, cmd }; };
     const shots = u.k.range ? this.foe.filter(e => e.hp > 0 && canHit(u, e)) : [];
@@ -257,13 +266,13 @@ class Mind {
   }
   // 还没动的部队里，每个敌人一共能挨多少
   crowd() {
-    const g = this.g; this.gang = new Map(); this.jail = new Map();
+    const g = this.g; if (this.crowded === g.tick) return; this.crowded = g.tick; this.gang = new Map(); this.jail = new Map();
     if (this.P.cage) for (const u of this.mine) {                                                           // 贵的被围死了，把堵门的都记上一笔
       if (u.k.cost < 6000) continue; const ways = g.geo.nb[u.c].filter(n => stepCost(u.k.walk, g.t[n])), by = ways.map(n => g.grid[n]).filter(o => o && foes(g, o.p, this.me.i) && sees(g, this.team, o));
       if (ways.length && by.length === ways.length) for (const e of by) this.jail.set(e, (this.jail.get(e) ?? 0) + this.P.cage * u.k.cost / by.length);
     }
     for (const u of this.mine) if (!u.done && u.k.range) {
-      const r = u.k.indirect && !canRoll(g, u) ? { list: [u.c] } : reach(g, u), zone = new Set();
+      const r = u.k.indirect && !canRoll(g, u) ? { list: [u.c] } : this.walk(u), zone = new Set();
       for (const c of r.list) { const how = c === u.c || !g.grid[c]; if (how) zone.add(c); }
       for (const e of this.foe) if (canHit(u, e)) { let ok = false; for (const c of g.geo.ring(e.c, u.k.range[0], farthest(g, u))) if (zone.has(c)) { ok = true; break; } if (ok) this.gang.set(e, (this.gang.get(e) ?? 0) + hurt(g, u, e, u.c, e.c, { luck: midLuck(g, u) })); }
     }
@@ -274,10 +283,11 @@ const walkTo = (r, u, c, then, more = {}) => ({ do: 'go', u: u.id, path: pathTo(
 const veil = u => (u.k.hide ? (!u.hide && u.fuel > u.k.hide.burn * 4 ? 'hide' : u.hide && u.fuel < u.k.hide.burn * 2 + 4 ? 'show' : null) : null);
 
 export function* think(g, level = 'normal') {
+  if (level === 'nightmare') { const it = ponder(g); let r; do r = it.next(); while (!r.done); level = r.value; }
   const me = g.players[g.turn], turn = g.turn, my = () => g.turn === turn && !g.over;
   let m = new Mind(g, level);
 
-  const cast = wantPower(m); if (cast) { yield { do: 'power', lv: cast }; if (!my()) return; m.look(); }
+  const want = m.P.cast ?? wantPower(m), cast = powersReady(me).includes(want) ? want : 0; if (cast) { yield { do: 'power', lv: cast }; if (!my()) return; m.look(); }
   do {
     if (coOf(me).rush?.(me.pow)) { yield* produce(m); m.look(); }
     yield* fightPhase(m, my); if (!my()) return;
