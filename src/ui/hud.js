@@ -6,8 +6,12 @@ import { CO, COS } from '../data/cos.js';
 import { TERRAIN, CAPTURE, T } from '../data/terrain.js';
 import { terrain, ten, powersReady, incomeOf, holds, stars, starsNeeded } from '../rules/game.js';
 import { moveOf } from '../rules/move.js';
+import { LEVEL_NAME } from '../ai/brain.js';
 
 export const say = (text, ms = 1900) => { const n = $('toast'); n.textContent = text; n.hidden = !text; clearTimeout(say.t); if (text && ms) say.t = setTimeout(() => { n.hidden = true; }, ms); };
+
+// 这边是电脑在打的话，难度叫什么。人在打就是空的
+export const levelOf = p => (p.ai && !S.demo ? LEVEL_NAME[p.ai] ?? '' : '');
 
 // ── 指挥官牌 ──
 export function plates() {
@@ -15,9 +19,9 @@ export function plates() {
   const first = S.watch ? 0 : S.me, order = g.players.map((_, i) => g.players[(first + i) % g.players.length]);
   box.dataset.n = order.length;
   box.replaceChildren(...order.map((p, i) => {
-    const slot = p.cos[p.on], other = p.cos[1 - p.on], ready = powersReady(p), hide = g.fog && !S.watch && p.team !== team();
-    const n = paintArmy(el('button', { class: `plate${g.turn === p.i ? ' now' : ''}${p.out ? ' out' : ''}${ready.length ? ' ready' : ''}${p.pow ? ' hot' : ''}${i ? ' right' : ''}`, 'aria-label': `${ARMIES[p.i].name}${CO[slot.id].name}，看能力`, onclick: () => S.ui.officer(p) },
-      face(slot.id, p.i, 'big'), el('span', { class: 'who' }, el('b', {}, CO[slot.id].name, p.pow ? el('em', {}, p.pow === 2 ? CO[slot.id].p2.name : CO[slot.id].p1.name) : null), el('span', { class: 'cash' }, p.out ? '出局' : hide ? '资金不明' : `¥${money(p.funds)}`), meter(slot)),
+    const slot = p.cos[p.on], other = p.cos[1 - p.on], ready = powersReady(p), level = levelOf(p), hide = g.fog && !S.watch && p.team !== team();
+    const n = paintArmy(el('button', { class: `plate${g.turn === p.i ? ' now' : ''}${p.out ? ' out' : ''}${ready.length ? ' ready' : ''}${p.pow ? ' hot' : ''}${i ? ' right' : ''}`, 'aria-label': `${ARMIES[p.i].name}${CO[slot.id].name}${level ? `，电脑${level}` : ''}，看能力`, onclick: () => S.ui.officer(p) },
+      face(slot.id, p.i, 'big'), el('span', { class: 'who' }, el('b', {}, CO[slot.id].name, level ? el('i', { class: 'lv' }, level) : null, p.pow ? el('em', {}, p.pow === 2 ? CO[slot.id].p2.name : CO[slot.id].p1.name) : null), el('span', { class: 'cash' }, p.out ? '出局' : hide ? '资金不明' : `¥${money(p.funds)}`), meter(slot)),
       other ? el('span', { class: 'mate' }, face(other.id, p.i, 'small'), el('i', { style: `--f:${Math.min(1, stars(other) / starsNeeded(other, 2))}` })) : null), p.i);
     return n;
   }));
