@@ -5,7 +5,8 @@
 //   fold 'quad'  四人图，只写左上四分之一，转三次补满
 //   own    [[玩家, x, y], …]          开局就归谁的据点，玩家从 1 数。折叠的地图只写 1 号的
 //   units  [[玩家, 兵种, x, y], …]    开局就有的部队，同上
-//   extra  [[玩家, 兵种, x, y], …]    不参与折叠，给后手补偿用
+//   extra  [[玩家, 兵种, x, y], …]    不参与折叠，给后手补偿用，开战页能关
+//   odds   { 难度: [送, 不送] }       两个同难度的电脑互打，先手赢百分之几，只是写给人看
 import { BY_CHAR, TERRAIN, T } from '../data/terrain.js';
 import { UNITS } from '../data/units.js';
 import { geo } from './board.js';

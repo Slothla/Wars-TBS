@@ -12,7 +12,7 @@ export const MAPS = [
       'F-..--=--..C.',
       '.T.C..r...T..'],
     own: [[1, 0, 1], [1, 2, 1], [1, 0, 3]],
-    units: [[1, 'inf', 1, 2]], extra: [[2, 'inf', 8, 8]],
+    units: [[1, 'inf', 1, 2]], odds: { hard: [57, 77], normal: [40, 44] }, extra: [[2, 'inf', 8, 8]],
   },
   {
     id: 'gorge', name: '断峡', size: '小', time: '20 分钟', fold: 'turn', odd: true, say: '中间一道山，三条窄路。自走炮的天堂，两边崖上各有一口导弹井',
@@ -39,7 +39,7 @@ export const MAPS = [
       'T-A..T.rr.-..C.M',
       '.--C-..rR.-.T...'],
     own: [[1, 1, 1], [1, 3, 1], [1, 1, 3], [1, 1, 0]],
-    units: [[1, 'inf', 2, 2]], extra: [[2, 'inf', 10, 10]],
+    units: [[1, 'inf', 2, 2]], odds: { hard: [57, 81], normal: [71, 78] }, extra: [[2, 'inf', 10, 10]],
   },
   {
     id: 'bay', name: '海湾', size: '中', time: '40 分钟', fold: 'turn', say: '陆地在中间连着，两头是海，海上小岛有机场。陆海空都用得上',
@@ -52,7 +52,7 @@ export const MAPS = [
       'T-.C.T..-R-.T.s~ss',
       'P--..s~~s.--..Ts~~'],
     own: [[1, 1, 1], [1, 3, 1], [1, 1, 3], [1, 1, 0], [1, 0, 2]],
-    units: [[1, 'inf', 2, 2]], extra: [[2, 'inf', 13, 13]],
+    units: [[1, 'inf', 2, 2]], odds: { hard: [42, 71], normal: [76, 75] }, extra: [[2, 'inf', 13, 13]],
   },
   {
     id: 'isles', name: '群岛', size: '中', time: '45 分钟', fold: 'turn', say: '各占一座岛，剩下的地盘全在海上。不会用运输就要饿肚子',
@@ -65,7 +65,7 @@ export const MAPS = [
       '~ss.P.s~~~~~~~~s.Ts~',
       '~~~~~~~~sC.s~~~~ss~~'],
     own: [[1, 2, 1], [1, 4, 1], [1, 2, 3], [1, 7, 3], [1, 0, 2], [1, 2, 0]],
-    units: [[1, 'inf', 3, 2], [1, 'lift', 2, 2]], extra: [[2, 'inf', 14, 12]],
+    units: [[1, 'inf', 3, 2], [1, 'lift', 2, 2]], odds: { hard: [49, 73], normal: [44, 69] }, extra: [[2, 'inf', 18, 12]],
   },
   {
     id: 'steppe', name: '大平原', size: '大', time: '60 分钟', fold: 'turn', say: '开局就有钱，重坦、轰炸机都造得起。真正的大兵团对撞',
@@ -79,7 +79,7 @@ export const MAPS = [
       'A------.C.--.MT---=---T.',
       'TM.T..C..T.-R.M..-r.C..T'],
     own: [[1, 1, 2], [1, 5, 1], [1, 2, 3], [1, 0, 6], [1, 3, 0], [1, 2, 1], [1, 0, 3], [1, 1, 5], [1, 6, 4]],
-    units: [[1, 'inf', 3, 3], [1, 'inf', 5, 2], [1, 'recon', 3, 1]], extra: [[2, 'inf', 17, 14], [2, 'recon', 18, 14]],
+    units: [[1, 'inf', 3, 3], [1, 'inf', 5, 2], [1, 'recon', 3, 1]], odds: { hard: [50, 64], normal: [53, 64] }, extra: [[2, 'inf', 17, 14], [2, 'recon', 18, 14]],
   },
   {
     id: 'cross', name: '四方', size: '大', time: '四人，60 分钟以上', fold: 'quad', say: '四家混战，中间四座指挥塔。先别急着打，让他们先打',

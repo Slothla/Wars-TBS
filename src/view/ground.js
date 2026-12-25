@@ -56,6 +56,13 @@ export function patch(mat, flags = {}) {
   return mat;
 }
 
+// 部队的描边。uRim 是“离镜头一格远时撑多宽”，乘上距离就在屏幕上一样粗
+export const RIM = { value: 0 };
+export function inked(mat) {
+  mat.onBeforeCompile = s => { s.uniforms.uRim = RIM; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rim; uniform float uRim;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += rim * uRim * -(modelViewMatrix * vec4(position, 1.)).z;'); };
+  mat.customProgramCacheKey = () => 'inked'; return mat;
+}
+
 export class Ground {
   constructor(map, look) {
     Object.assign(this, { w: map.w, h: map.h, t: map.t }); this.group = new T.Group();

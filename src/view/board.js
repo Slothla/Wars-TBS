@@ -2,8 +2,9 @@
 import * as T from '../../vendor/three.js';
 import { TERRAIN, T as K } from '../data/terrain.js';
 import { ARMIES } from '../data/armies.js';
-import { Ground, SHARED, patch, WATER } from './ground.js';
+import { Ground, SHARED, patch, WATER, RIM, inked } from './ground.js';
 import { prop } from './props.js';
+import { piece } from './kit.js';
 import { model, FLY, SPIN, FLOAT } from './models.js';
 import { Fx } from './fx.js';
 import { LOOKS } from './look.js';
@@ -33,7 +34,7 @@ export class Board {
     this.fx = new Fx(this.scene); this.units = new Map(); this.tweens = []; this.time = 0; this.speed = 1; this.dirty = true;
     // 镜头：now 是现在的，aim 是要去的，中间慢慢追
     this.now = { yaw: 0, pitch: 0.92, dist: 20, x: 0, z: 0 }; this.goal = { ...this.now }; this.base = 20; this.pad = { l: 0, r: 0, t: 0, b: 0 }; this.ease = { ...this.pad }; this.hand = 0;
-    this.mats = { live: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.04 }), done: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, color: '#6f767c' }), hide: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, transparent: true, opacity: 0.42 }), hideDone: new T.MeshStandardMaterial({ vertexColors: true, color: '#6f767c', transparent: true, opacity: 0.42 }), hot: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: '#ffffff', emissiveIntensity: 0.55 }) };
+    this.mats = { live: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.04 }), done: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, color: '#6f767c' }), hide: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, transparent: true, opacity: 0.42 }), hideDone: new T.MeshStandardMaterial({ vertexColors: true, color: '#6f767c', transparent: true, opacity: 0.42 }), hot: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: '#ffffff', emissiveIntensity: 0.55 }) }; Object.values(this.mats).forEach(inked);
     this.base3 = ARMIES.map(a => new T.MeshBasicMaterial({ color: a.color, vertexColors: true, transparent: true, depthWrite: false })); this.pole = new T.MeshLambertMaterial({ color: '#f4f8f9', transparent: true, opacity: 0.55 });
     const fade = (g, a) => { const n = g.attributes.position.count, c = new Float32Array(n * 4).fill(1); for (let i = 0; i < n; i++) c[i * 4 + 3] = a; g.setAttribute('color', new T.BufferAttribute(c, 4)); return g.toNonIndexed(); };
     this.disc = T.mergeGeometries([fade(new T.RingGeometry(0.345, 0.405, 36), 1), fade(new T.CircleGeometry(0.345, 36), 0.3)]); this.disc.rotateX(-Math.PI / 2); this.disc.translate(0, 0.014, 0); this.rod = new T.CylinderGeometry(0.011, 0.011, 1, 6); this.rod.translate(0, 0.5, 0);
@@ -45,13 +46,14 @@ export class Board {
   setLook(night) {
     this.night = night; const L = this.look = LOOKS[night ? 'night' : 'day'];
     this.scene.background = new T.Color(L.tableFar); this.scene.fog = new T.Fog(L.tableFar, 34, 86); this.table.material.color.set(L.table);
-    this.hemi.color.set(L.sky); this.hemi.groundColor.set(L.bounce); this.hemi.intensity = L.amb; this.sun.color.set(L.sun); this.sun.intensity = L.sunPow; ARMIES.forEach((a, i) => this.base3[i].color.set(a.color).multiplyScalar(night ? 0.8 : 1)); this.dirty = true;
+    this.hemi.color.set(L.sky); this.hemi.groundColor.set(L.bounce); this.hemi.intensity = L.amb; this.sun.color.set(L.sun); this.sun.intensity = L.sunPow; ARMIES.forEach((a, i) => this.base3[i].color.set(a.color).multiplyScalar(night ? 0.8 : 1)); for (const m of [this.mats.live, this.mats.hide]) m.color.setScalar(night ? 1.3 : 1);   // 夜里给部队补点光，不然跟草地糊在一起
+    this.dirty = true;
     if (this.ground) { this.ground.build(L); this.buildProps(); }
   }
 
   // ── 摆盘 ──
   setGame(g) {
-    this.g = g; const { w, h } = g.map; this.w = w; this.h = h;
+    this.g = g; const { w, h } = g.map; this.w = w; this.h = h; this.homes = g.players.map((_, p) => g.t.findIndex((t, c) => t === K.hq && g.own[c] === p));
     for (const [, u] of this.units) this.actors.remove(u.root); this.units.clear(); this.fx.clear(); this.tweens = []; if (this.ground) this.scene.remove(this.ground.group);
     const px = new Uint8Array(w * h * 4); this.over = new T.DataTexture(px, w, h); this.over.magFilter = this.over.minFilter = T.NearestFilter; SHARED.uOver.value = this.over;
     const fp = new Uint8Array(w * h * 4).fill(255); this.fogT = new T.DataTexture(fp, w, h); this.fogT.magFilter = this.fogT.minFilter = T.LinearFilter; this.fogT.needsUpdate = true; SHARED.uFog.value = this.fogT;
@@ -108,27 +110,31 @@ export class Board {
     const army = ARMIES[u.p], root = new T.Group(), body = new T.Group(), air = !!FLY[u.k.id], boat = FLOAT[u.k.id] !== undefined, parts = {};
     const base = new T.Mesh(this.disc, this.base3[u.p]); base.renderOrder = 1; root.add(base);
     if (air) { const rod = new T.Mesh(this.rod, this.pole); rod.scale.y = FLY[u.k.id]; root.add(rod); }
-    for (const [name, geo] of Object.entries(model(u.k.id, army))) { const m = new T.Mesh(geo, this.mats.live); m.castShadow = true; m.receiveShadow = true; parts[name] = m; body.add(m); }
+    for (const [name, geo] of Object.entries(model(u.k.id, army))) { const m = piece(geo, this.mats.live); parts[name] = m; body.add(m); }
     const spin = (SPIN[u.k.id] ?? []).map(([name, x, y, z, axis, v]) => { parts[name].position.set(x, y, z); return [parts[name], axis, v]; });
-    const big = u.k.id === 'giant' ? 0.86 : u.k.foot ? 1.12 : 0.94; body.scale.setScalar(big); body.position.y = air ? FLY[u.k.id] : boat ? 0.02 : 0.012; root.add(body);
+    const big = u.k.id === 'giant' ? 0.92 : u.k.foot ? 1.12 : 0.94; body.scale.setScalar(big); body.position.y = air ? FLY[u.k.id] : boat ? 0.02 : 0.012; root.add(body);
     const hp = new T.Sprite(badge('9', 'hp')); hp.scale.set(0.46, 0.46, 1); hp.center.set(-0.12, 0.42); hp.renderOrder = 9; root.add(hp); const tag = new T.Sprite(badge('油', 'dark', '#f0b429')); tag.scale.set(0.3, 0.3, 1); tag.center.set(1.62, 0.5); tag.renderOrder = 9; root.add(tag);
     this.actors.add(root);
-    return { id: u.id, k: u.k, p: u.p, root, body, base, parts, spin, air, boat, hp, tag, tags: [], cell: u.c, yaw: 0, shown: true, lift: body.position.y, bounce: 0 };
+    return { id: u.id, k: u.k, p: u.p, big, wide: boat || u.k.id === 'heavy' || u.k.id === 'giant', root, body, base, parts, spin, air, boat, hp, tag, tags: [], cell: u.c, yaw: 0, shown: true, lift: body.position.y, bounce: 0 };
   }
   // 把棋盘上的部队对齐到局面。seen(u) 说看不看得见
   sync(g = this.g, seen = () => true) {
     const alive = new Set();
     for (const u of g.units) {
       if (!seen(u)) continue; alive.add(u.id); let o = this.units.get(u.id);
-      if (!o) { o = this.makeUnit(u); this.units.set(u.id, o); o.yaw = this.facing(u); }
+      if (!o) { o = this.makeUnit(u); this.units.set(u.id, o); o.yaw = this.pose(u.p, u.k); }
       o.cell = u.c; o.root.position.copy(this.spot(u.c)); o.root.position.y = this.ground.top(u.c, o.boat); o.root.scale.setScalar(1); o.root.visible = true; o.body.rotation.set(0, o.yaw, 0); o.body.position.set(0, o.lift - (u.hide && o.boat ? 0.13 : 0), 0); this.dress(o, u);
     }
     for (const [id, o] of this.units) if (!alive.has(id)) { this.actors.remove(o.root); this.units.delete(id); }
     this.refreshBases();
   }
-  facing(u) { const x = this.x(u.c), z = this.z(u.c); return Math.abs(x) > Math.abs(z) * 0.8 ? (x < 0 ? Math.PI / 2 : -Math.PI / 2) : z < 0 ? 0 : Math.PI; }
+  // 站好之后都摆成侧脸，斜对着镜头：老家在屏幕左边的朝右，在右边的朝左。
+  // 背对镜头的坦克和自走炮缩小了是一个样，侧过来炮管和车身才看得全。镜头转了九十度就跟着换边
+  pose(p, k) { const q = Math.round(this.now.yaw / (Math.PI / 2)) * Math.PI / 2, h = this.homes[p] ?? -1, x = h < 0 ? 0 : this.x(h) * Math.cos(q) - this.z(h) * Math.sin(q); return q + (Math.abs(x) > 0.6 ? -Math.sign(x) : p % 2 ? -1 : 1) * (Math.PI / 2 - (k.foot ? 1.05 : 0.42)); }
+  // 只换血量数字，别的不动（挨打那一下还闪着白）
+  health(o, hp) { const n = o.n = Math.ceil(hp / 10); o.hp.visible = n > 0 && n < 10; if (o.hp.visible) o.hp.material = badge(String(n), 'hp'); this.dirty = true; }
   dress(o, u, more = {}) {
-    const n = Math.ceil((more.hp ?? u.hp) / 10); o.hp.visible = n < 10; if (n < 10) o.hp.material = badge(String(Math.max(1, n)), 'hp');
+    this.health(o, more.hp ?? u.hp);
     const mine = more.mine ?? true, done = u.done && u.p === this.g.turn, mat = u.hide ? (done ? this.mats.hideDone : this.mats.hide) : done ? this.mats.done : this.mats.live; for (const m of Object.values(o.parts)) { m.material = mat; m.castShadow = !u.hide; }
     o.tags = []; if (this.g.cap[u.c] > 0 && u.k.foot) o.tags.push(['占', 'lit', ARMIES[u.p].deep]); if (u.load?.length) o.tags.push(['载', 'dark', '#eef1f1']); if (u.hide) o.tags.push([u.k.kind === 'sea' ? '潜' : '隐', 'lit', '#3d5a80']); if (mine && u.fuel <= u.k.fuel * 0.25) o.tags.push(['油', 'dark', '#f0b429']); if (mine && u.k.ammo && u.ammo <= Math.floor(u.k.ammo * 0.25)) o.tags.push(['弹', 'dark', '#f0b429']);
     this.dirty = true;
@@ -145,12 +151,12 @@ export class Board {
     for (let i = 1; i < path.length; i++) {
       const a = pts[i - 1], b = pts[i], yaw = Math.atan2(b.x - a.x, b.z - a.z), from = o.yaw, turn = angle(from, yaw);
       if (i === path.length - 1) this.coreMove(path[i], 0);
-      await this.tween(step, k => { o.root.position.lerpVectors(a, b, k); if (o.k.foot) o.body.position.y = o.lift + Math.abs(Math.sin(k * Math.PI)) * 0.07; o.yaw = from + turn * Math.min(1, k * 2.4); o.body.rotation.y = o.yaw; if (o.air) o.body.rotation.z = -clamp(turn, -0.4, 0.4) * Math.sin(k * Math.PI); if (!o.air && !o.k.foot && ++dust % 5 === 0) this.fx.dust(this.v.set(o.root.position.x, o.root.position.y + 0.05, o.root.position.z), 1, o.boat ? '#eafafa' : '#cbbd9c'); this.dirty = true; }, t => t);
+      await this.tween(step, k => { o.root.position.lerpVectors(a, b, k); if (o.k.foot) o.body.position.y = o.lift + Math.abs(Math.sin(k * Math.PI)) * 0.07; o.yaw = from + turn * Math.min(1, k * 2.4); o.hold = this.time + 0.12; o.body.rotation.y = o.yaw; if (o.air) o.body.rotation.z = -clamp(turn, -0.4, 0.4) * Math.sin(k * Math.PI); if (!o.air && !o.k.foot && ++dust % 5 === 0) this.fx.dust(this.v.set(o.root.position.x, o.root.position.y + 0.05, o.root.position.z), 1, o.boat ? '#eafafa' : '#cbbd9c'); this.dirty = true; }, t => t);
     }
     o.cell = path[path.length - 1]; o.body.position.y = o.lift; o.body.rotation.z = 0; this.dirty = true;
   }
   coreMove(c, to) { const from = this.cores.get(c) ?? (this.sunk?.has(c) ? 0 : 1); if (from === to) { return; } if (!TERRAIN[this.g.t[c]].hold && this.g.t[c] !== K.silo && this.g.t[c] !== K.wood) return; this.tween(0.22, k => { this.cores.set(c, from + (to - from) * k); this.placeCores(); this.dirty = true; if (k === 1) { this.cores.delete(c); if (to) this.sunk.delete(c); else this.sunk.add(c); } }); }
-  turnTo(id, c) { const o = this.units.get(id); if (!o) return; const from = o.yaw, d = angle(from, Math.atan2(this.x(c) - o.root.position.x, this.z(c) - o.root.position.z)); if (Math.abs(d) < 0.05) return; return this.tween(0.12, k => { o.yaw = from + d * k; o.body.rotation.y = o.yaw; this.dirty = true; }); }
+  turnTo(id, c) { const o = this.units.get(id); if (!o) return; const from = o.yaw, d = angle(from, Math.atan2(this.x(c) - o.root.position.x, this.z(c) - o.root.position.z)); o.hold = this.time + 1.3; if (Math.abs(d) < 0.05) return; return this.tween(0.12, k => { o.yaw = from + d * k; o.body.rotation.y = o.yaw; this.dirty = true; }); }
   chest(o) { const p = o.root.position.clone(); p.y += o.body.position.y + (o.k.foot ? 0.3 : 0.22); return p; }
   // 不开分屏时在棋盘上直接打
   async shoot(a, b, { big = false, crit = false } = {}) {
@@ -163,7 +169,7 @@ export class Board {
   hit(id) { const o = this.units.get(id); if (!o) return; const was = Object.values(o.parts).map(m => m.material); Object.values(o.parts).forEach(m => { m.material = this.mats.hot; }); this.tween(0.1, () => {}).then(() => Object.values(o.parts).forEach((m, i) => { m.material = was[i]; })); this.tween(0.26, k => { o.body.position.x = Math.sin(k * 22) * 0.05 * (1 - k); }); }
   async die(id) { const o = this.units.get(id); if (!o) return; const p = this.chest(o); o.hp.visible = o.tag.visible = false; o.tags = []; this.fx.boom(p, o.k.foot ? 0.55 : 0.95); if (o.boat) this.fx.boom(o.root.position, 0.8, { water: true }); await this.tween(0.24, k => { o.root.scale.setScalar(Math.max(0.01, 1 - k)); this.dirty = true; }); this.actors.remove(o.root); this.units.delete(id); this.sunk.delete(o.cell); this.coreMove(o.cell, 1); await this.pause(0.12); }
   async appear(u) { this.sync1(u); const o = this.units.get(u.id); this.coreMove(u.c, 0); await this.tween(0.24, k => { o.root.scale.set(1, Math.max(0.02, k), 1); this.dirty = true; }); }
-  sync1(u) { let o = this.units.get(u.id); if (!o) { o = this.makeUnit(u); this.units.set(u.id, o); o.yaw = this.facing(u); o.body.rotation.y = o.yaw; } o.cell = u.c; o.root.position.copy(this.spot(u.c)); o.root.position.y = this.ground.top(u.c, o.boat); this.dress(o, u); return o; }
+  sync1(u) { let o = this.units.get(u.id); if (!o) { o = this.makeUnit(u); this.units.set(u.id, o); o.yaw = this.pose(u.p, u.k); o.body.rotation.y = o.yaw; } o.cell = u.c; o.root.position.copy(this.spot(u.c)); o.root.position.y = this.ground.top(u.c, o.boat); this.dress(o, u); return o; }
   async into(id, host) { const o = this.units.get(id), h = this.units.get(host); if (!o) return; const a = o.root.position.clone(), b = h?.root.position ?? a; await this.tween(0.16, k => { o.root.position.lerpVectors(a, b, k); o.root.scale.setScalar(1 - k * 0.9); this.dirty = true; }); this.actors.remove(o.root); this.units.delete(id); }
   hop(id) { const o = this.units.get(id); if (o) return this.tween(0.22, k => { o.body.position.y = o.lift + Math.sin(k * Math.PI) * 0.16; }, t => t); }
   async missile(c) { const p = this.spot(c), a = p.clone(); a.y += 7; await this.tween(0.5, k => { const q = a.clone().lerp(p, k * k); this.fx.beam(q, q.clone().add(this.v.set(0, 0.5, 0)), '#fff1c4', 0.12, 0.1); this.fx.puff(q, { size: 0.3, grow: 0.5, life: 0.4, c0: '#d9d6cf', alpha: 0.6 }); }, t => t); this.fx.boom(p, 2.4); this.fx.ring(p, 2.7, '#ffcf6b', 0.7); this.shake(0.2); }
@@ -187,7 +193,7 @@ export class Board {
 
   ghost(u, c) {
     if (this.shade) { this.marks.remove(this.shade); this.shade = null; } if (!u) return;
-    const o = this.units.get(u.id), g = new T.Group(), boat = FLOAT[u.k.id] !== undefined; for (const [name, geo] of Object.entries(model(u.k.id, ARMIES[u.p]))) { const m = new T.Mesh(geo, this.mats.shade ??= new T.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.66, emissive: '#fff', emissiveIntensity: 0.12 })), s = SPIN[u.k.id]?.find(x => x[0] === name); if (s) m.position.set(s[1], s[2], s[3]); g.add(m); }
+    const o = this.units.get(u.id), g = new T.Group(), boat = FLOAT[u.k.id] !== undefined; for (const [name, geo] of Object.entries(model(u.k.id, ARMIES[u.p]))) { const m = new T.Mesh(geo, this.mats.shade ??= inked(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.66, emissive: '#fff', emissiveIntensity: 0.12 }))), s = SPIN[u.k.id]?.find(x => x[0] === name); if (s) m.position.set(s[1], s[2], s[3]); g.add(m); }
     g.position.copy(this.spot(c)); g.position.y = this.ground.top(c, boat) + (o?.lift ?? 0.02); g.scale.copy(o?.body.scale ?? g.scale); g.rotation.y = this.aimYaw ?? o?.yaw ?? 0; this.shade = g; this.marks.add(g);
   }
   // 给菜单用的兵种小图，拿模型现拍
@@ -195,8 +201,11 @@ export class Board {
     const key = id + p; this.shots ??= new Map(); if (this.shots.has(key)) return this.shots.get(key);
     if (!this.booth) { const s = new T.Scene(), sun = new T.DirectionalLight('#fff6e6', 2.6); sun.position.set(-2, 5, 4); s.add(new T.HemisphereLight('#fff', '#a9b4a6', 2), sun); const c = new T.PerspectiveCamera(22, 1, 0.1, 20); this.booth = { s, c, rt: new T.WebGLRenderTarget(size, size, { samples: 4 }), lut: Uint8Array.from({ length: 256 }, (_, i) => { const x = i / 255; return Math.round((x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055) * 255); }) }; }
     const { s, c, rt, lut } = this.booth, g = new T.Group(); for (const [name, geo] of Object.entries(model(id, ARMIES[p]))) { const m = new T.Mesh(geo, this.mats.live), q = SPIN[id]?.find(x => x[0] === name); if (q) { m.position.set(q[1], q[2], q[3]); m.rotation.y = q[4] === 'y' ? 0.5 : 0; } g.add(m); }
-    g.rotation.y = 0.72; s.add(g); const foot = id === 'inf' || id === 'at', y = foot ? 0.31 : 0.2; c.position.set(0, 1.5 + y, 2.55); c.position.setLength(foot ? 2.3 : 2.95); c.lookAt(0, y, 0);
-    const old = this.gl.getClearAlpha(), tone = new T.Color(); this.gl.getClearColor(tone); this.gl.setClearColor('#000', 0); this.gl.setRenderTarget(rt); this.gl.clear(); this.gl.render(s, c); const px = new Uint8Array(size * size * 4); this.gl.readRenderTargetPixels(rt, 0, 0, size, size, px); this.gl.setRenderTarget(null); this.gl.setClearColor(tone, old); s.remove(g);
+    g.rotation.y = 0.72; s.add(g); g.updateMatrixWorld(true);
+    // 正对着模型中心拍，装不下就缩一点，小的不放大，好看出谁大谁小
+    const foot = id === 'inf' || id === 'at', mid = new T.Box3().setFromObject(g).getCenter(new T.Vector3()); c.position.set(0, 1.5, 2.55).setLength(foot ? 2.4 : 2.8).add(mid); c.lookAt(mid); c.zoom = 1; c.updateProjectionMatrix(); c.updateMatrixWorld();
+    let edge = 0; for (const m of g.children) { const a = m.geometry.attributes.position; for (let i = 0; i < a.count; i += 5) { this.v.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld).project(c); edge = Math.max(edge, Math.abs(this.v.x), Math.abs(this.v.y)); } } c.zoom = Math.min(1, 0.92 / edge); c.updateProjectionMatrix();
+    const old = this.gl.getClearAlpha(), tone = new T.Color(); this.gl.getClearColor(tone); this.gl.setClearColor('#000', 0); this.gl.setRenderTarget(rt); this.gl.clear(); RIM.value = 2.8 * 2 * Math.tan(11 * Math.PI / 180) / size; this.gl.render(s, c); const px = new Uint8Array(size * size * 4); this.gl.readRenderTargetPixels(rt, 0, 0, size, size, px); this.gl.setRenderTarget(null); this.gl.setClearColor(tone, old); s.remove(g);
     const cv = document.createElement('canvas'); cv.width = cv.height = size; const im = new ImageData(size, size); for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) { const a = ((size - 1 - j) * size + i) * 4, b = (j * size + i) * 4, al = px[a + 3]; for (let k = 0; k < 3; k++) im.data[b + k] = lut[al ? Math.min(255, px[a + k] * 255 / al | 0) : 0]; im.data[b + 3] = al; } cv.getContext('2d').putImageData(im, 0, 0);
     const url = cv.toDataURL(); this.shots.set(key, url); return url;
   }
@@ -207,14 +216,17 @@ export class Board {
     const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1; this.cam.aspect = W / H; this.cam.updateProjectionMatrix();
     const free = Math.max(0.2, (W - this.pad.l - this.pad.r) / Math.max(1, H - this.pad.t - this.pad.b)); const tall = W / H < 0.8, mx = this.mine >= 0 ? this.x(this.mine) : 1, mz = this.mine >= 0 ? this.z(this.mine) : 1;
     this.homeYaw = this.w / this.h > 1.12 && tall ? (mx < 0 ? -Math.PI / 2 : Math.PI / 2) : this.h / this.w > 1.12 && free > 1.25 ? (mz < 0 ? Math.PI / 2 : -Math.PI / 2) : tall && mz < 0 ? Math.PI : 0;   // 竖屏时自己的老家放下面
-    const save = { ...this.now }; Object.assign(this.now, { yaw: this.homeYaw, pitch: 0.92, x: 0, z: 0 }); let lo = 6, hi = 90;
-    const fx = (W - this.pad.l - this.pad.r) / W, fy = (H - this.pad.t - this.pad.b) / H, wide = Math.abs(Math.sin(this.homeYaw)) > 0.5;
+    const { dist, rise } = this.whole(this.homeYaw, 0.92); this.base = dist; this.rise = rise;
+  }
+  // 从这个角度看，离多远刚好装下整张图
+  whole(yaw, pitch) {
+    const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1, save = { ...this.now }, fx = (W - this.pad.l - this.pad.r) / W, fy = (H - this.pad.t - this.pad.b) / H, s = Math.sin(yaw), c = Math.cos(yaw); Object.assign(this.now, { yaw, pitch, x: 0, z: 0 }); let lo = 6, hi = 90, rise = 0;
     for (let i = 0; i < 24; i++) {
       this.now.dist = (lo + hi) / 2; this.aim(false); let mx = 0, y0 = 9, y1 = -9;
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { this.v.set(sx * (this.w / 2 + 0.45), 0, sz * (this.h / 2 + 0.45)); this.v.y = (wide ? -sx : -sz) > 0 ? 0.5 : -0.35; this.v.project(this.cam); mx = Math.max(mx, Math.abs(this.v.x)); y0 = Math.min(y0, this.v.y); y1 = Math.max(y1, this.v.y); }
-      if (mx <= fx * 0.985 && (y1 - y0) / 2 <= fy * 0.975) { hi = this.now.dist; this.rise = (y0 + y1) / 2; } else lo = this.now.dist;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { this.v.set(sx * (this.w / 2 + 0.45), 0, sz * (this.h / 2 + 0.45)); this.v.y = -(sx * s + sz * c) > 0 ? 0.5 : -0.35; this.v.project(this.cam); mx = Math.max(mx, Math.abs(this.v.x)); y0 = Math.min(y0, this.v.y); y1 = Math.max(y1, this.v.y); }
+      if (mx <= fx * 0.985 && (y1 - y0) / 2 <= fy * 0.975) { hi = this.now.dist; rise = (y0 + y1) / 2; } else lo = this.now.dist;
     }
-    this.base = hi; this.now = save;
+    this.now = save; this.aim(); return { dist: hi, rise };
   }
   home(now) { Object.assign(this.goal, { yaw: this.homeYaw ?? 0, pitch: 0.92, dist: this.base, x: 0, z: 0 }); if (now) { this.now = { ...this.goal }; this.ease = { ...this.pad }; } }
   // 手机上先贴近一点看，格子别小到点不准
@@ -226,7 +238,8 @@ export class Board {
     const deep = (Math.abs(s) * this.w + Math.abs(c) * this.h) / 2 + 1, wide = (Math.abs(c) * this.w + Math.abs(s) * this.h) / 2 + 1, a = clamp(-(G.x * s + G.z * c), Math.min(0, near - deep), Math.max(0, deep - far)), r = clamp(G.x * c - G.z * s, -Math.max(0, wide - side), Math.max(0, wide - side));
     G.x = r * c - a * s; G.z = -r * s - a * c;
   }
-  leash() { this.goal.x = clamp(this.goal.x, -this.w / 2, this.w / 2); this.goal.z = clamp(this.goal.z, -this.h / 2, this.h / 2); }
+  // 别拖没了。越拉远能拖的越少，拉到头整张图正好摆在中间
+  leash() { const G = this.goal, far = this.whole(G.yaw, G.pitch).dist * 1.04, k = clamp((far - G.dist) / (far * 0.4), 0, 1) / 2; G.x = clamp(G.x, -this.w * k, this.w * k); G.z = clamp(G.z, -this.h * k, this.h * k); }
   aim(shift = true) {
     const n = this.now, c = Math.cos(n.pitch) * n.dist, q = shift && this.quake ? this.quake : 0, jx = q ? (Math.random() - 0.5) * q : 0, jy = q ? (Math.random() - 0.5) * q : 0;
     this.cam.position.set(n.x + Math.sin(n.yaw) * c + jx, Math.sin(n.pitch) * n.dist + jy, n.z + Math.cos(n.yaw) * c); this.cam.lookAt(n.x + jx, 0, n.z);
@@ -235,10 +248,10 @@ export class Board {
   }
   turn(dx, dy) { this.hand++; this.goal.yaw -= dx * 0.0062; this.goal.pitch = clamp(this.goal.pitch + dy * 0.005, 0.34, 1.5); }
   slide(dx, dy) { this.hand++; const k = this.now.dist * 2 * Math.tan(this.fov * Math.PI / 360) / (this.canvas.clientHeight || 1), s = Math.sin(this.now.yaw), c = Math.cos(this.now.yaw), f = dy / Math.max(0.45, Math.sin(this.now.pitch)); this.goal.x -= (dx * c + f * s) * k; this.goal.z -= (f * c - dx * s) * k; this.leash(); }
-  zoom(k, cx, cy) { this.hand++; const was = this.goal.dist, min = 5.2, max = this.base * 1.45; this.goal.dist = clamp(was * k, min, max); if (cx !== undefined) { const p = this.floorAt(cx, cy); if (p) { const t = 1 - this.goal.dist / was; this.goal.x += (p.x - this.goal.x) * t; this.goal.z += (p.z - this.goal.z) * t; this.leash(); } } }
+  zoom(k, cx, cy) { this.hand++; const was = this.goal.dist, min = 5.2, max = this.whole(this.goal.yaw, this.goal.pitch).dist * 1.04; this.goal.dist = clamp(was * k, min, max); if (cx !== undefined) { const p = this.floorAt(cx, cy); if (p) { const t = 1 - this.goal.dist / was; this.goal.x += (p.x - this.goal.x) * t; this.goal.z += (p.z - this.goal.z) * t; } } this.leash(); }
   // 事情发生在画面外就把镜头挪过去
   follow(c, tight = 0.78) { if (this.goal.dist > this.base * 0.9 && Math.hypot(this.goal.x, this.goal.z) < 1.2) return false; const p = this.v.set(this.x(c), 0, this.z(c)).project(this.cam), W = this.canvas.clientWidth, H = this.canvas.clientHeight, fx = 1 - (this.pad.l + this.pad.r) / W, fy = 1 - (this.pad.t + this.pad.b) / H, ox = (this.pad.l - this.pad.r) / W, oy = (this.pad.b - this.pad.t) / H; if (Math.abs(p.x - ox) > fx * tight || Math.abs(p.y - oy) > fy * tight) { this.goal.x = this.x(c); this.goal.z = this.z(c); this.tidy(); return true; } return false; }
-  resize() { const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return; const q = this.gl.getPixelRatio(), f = Math.floor; if (this.canvas.width !== f(w * q) || this.canvas.height !== f(h * q)) { const k = this.goal.dist / this.base; this.gl.setSize(w, h, false); if (this.ground) { this.fit(); this.goal.dist = this.now.dist = this.base * Math.min(1.2, k); } this.fx.resize(this.canvas.height, this.fov); } }
+  resize() { const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return; const q = this.gl.getPixelRatio(), f = Math.floor; if (this.canvas.width !== f(w * q) || this.canvas.height !== f(h * q)) { const k = this.goal.dist / this.base; this.gl.setSize(w, h, false); if (this.ground) { this.fit(); this.goal.dist = this.now.dist = this.base * Math.min(1.06, k); } this.fx.resize(this.canvas.height, this.fov); } }
 
   // ── 点到了哪 ──
   rayAt(cx, cy) { const r = this.canvas.getBoundingClientRect(); this.ray.setFromCamera(new T.Vector2((cx - r.left) / r.width * 2 - 1, 1 - (cy - r.top) / r.height * 2), this.cam); return this.ray.ray; }
@@ -261,9 +274,10 @@ export class Board {
     const k = 1 - Math.exp(-dt * 11); this.now.yaw += (this.goal.yaw - this.now.yaw) * k; for (const f of ['pitch', 'dist', 'x', 'z']) this.now[f] += (this.goal[f] - this.now[f]) * k; for (const f in this.pad) this.ease[f] += (this.pad[f] - this.ease[f]) * k; if (this.quake) { this.quake *= Math.exp(-dt * 7); if (this.quake < 0.004) this.quake = 0; }
     this.ground?.face(((Math.round(this.now.yaw / (Math.PI / 2)) % 4) + 4) % 4);
     const slot = Math.floor(this.time / 0.9), z = clamp(0.27 + this.now.dist * 0.0125, 0.34, 0.62);
-    for (const o of this.units.values()) { for (const [m, a, v] of o.spin) m.rotation[a] += v * dt; const t = o.tags.length ? o.tags[slot % o.tags.length] : null; o.tag.visible = !!t; if (t) { o.tag.material = badge(...t); o.tag.scale.set(z * 0.82, z * 0.82, 1); } if (o.hp.visible) o.hp.scale.set(z, z, 1); if (o.id === this.hot && !still) o.body.position.y = o.lift + Math.abs(Math.sin(this.time * 5.5)) * 0.07; else if (o.wasHot && o.id !== this.hot) o.body.position.y = o.lift; o.wasHot = o.id === this.hot; }
+    const grow = clamp(34 * this.now.dist * 2 * Math.tan(this.fov * Math.PI / 360) / (this.canvas.clientHeight || 1), 1, 1.3), ease1 = 1 - Math.exp(-dt * 9); if (Math.abs(grow - (this.grow ?? 0)) > 0.004) { this.grow = grow; this.dirty = true; }   // 拉远了部队画大一圈
+    for (const o of this.units.values()) { o.body.scale.setScalar(o.big * (o.wide ? 1 + (this.grow - 1) * 0.3 : this.grow)); if (!(o.hold > this.time)) { const d = angle(o.yaw, this.pose(o.p, o.k)); if (Math.abs(d) > 0.004) { o.yaw += still ? d : d * ease1; o.body.rotation.y = o.yaw; this.dirty = true; } } for (const [m, a, v] of o.spin) m.rotation[a] += v * dt; const t = o.tags.length ? o.tags[slot % o.tags.length] : null; o.tag.visible = !!t; if (t) { o.tag.material = badge(...t); o.tag.scale.set(z * 0.82, z * 0.82, 1); } if (o.hp.visible) o.hp.scale.set(z, z, 1); if (o.id === this.hot && !still) o.body.position.y = o.lift + Math.abs(Math.sin(this.time * 5.5)) * 0.07; else if (o.wasHot && o.id !== this.hot) o.body.position.y = o.lift; o.wasHot = o.id === this.hot; }
     if (this.cursor.visible) { const s = still ? 1 : 1 + Math.sin(this.time * 5) * 0.035; this.cursor.scale.set(s, 1, s); }
     if (!still && this.g && (this.flagT = (this.flagT ?? 0) + dt) > 0.05) { this.flagT = 0; for (const [key, m] of this.bases) if (key.endsWith('/flag')) { m.userData.list.forEach((c, i) => m.setMatrixAt(i, this.m4.makeRotationY(0.9 + Math.sin(this.time * 2.6 + c) * 0.16).setPosition(this.x(c) - 0.355, 0.8, this.z(c) - 0.36))); m.instanceMatrix.needsUpdate = true; } }
   }
-  render() { this.resize(); this.aim(); this.scene.fog.near = this.now.dist + 22; this.scene.fog.far = this.now.dist + 85; if (this.dirty) { this.gl.shadowMap.needsUpdate = true; this.dirty = false; } this.gl.setScissorTest(false); this.gl.render(this.scene, this.cam); }
+  render() { this.resize(); this.aim(); { const one = 2 * Math.tan(this.fov * Math.PI / 360) / (this.canvas.clientHeight || 1); RIM.value = clamp(0.03 / (one * this.now.dist), 0.5, 1.4) * one; } this.scene.fog.near = this.now.dist + 22; this.scene.fog.far = this.now.dist + 85; if (this.dirty) { this.gl.shadowMap.needsUpdate = true; this.dirty = false; } this.gl.setScissorTest(false); this.gl.render(this.scene, this.cam); }
 }

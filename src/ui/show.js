@@ -38,9 +38,14 @@ async function battle(e) {
   if (full) {
     b.turnTo(e.a, e.bc); const left = b.screen(e.ac)[0] <= b.screen(e.bc)[0], h = $('duel'), side = (me) => { const p = me ? e.pa : e.pb, k = U[me ? e.ka : e.kb], c = me ? e.ac : e.bc, t = terrain(g, c); return paintArmy(el('div', { class: `side ${me === left ? 'l' : 'r'}` }, el('span', { class: 'nm' }, innerWidth <= 820 ? k.short : k.name), el('span', { class: 'hp' }, ten(me ? e.ha : e.hb)), el('span', { class: 'tr' }, k.kind === 'air' ? '空中' : `${t.name}${t.star ? ' ' + '★'.repeat(t.star) : ''}`)), p); };
     const L = side(left), R = side(!left); h.replaceChildren(L, R); const box = S.duel.layout(b.canvas.clientWidth, b.canvas.clientHeight); h.style.top = `${box.y + box.h}px`; h.hidden = false;
-    await S.duel.play({ a: { k: U[e.ka], p: e.pa, hp: e.ha, t: g.t[e.ac], owner: g.own[e.ac], hide: e.hide[0] }, b: { k: U[e.kb], p: e.pb, hp: e.hb, t: g.t[e.bc], owner: g.own[e.bc], hide: e.hide[1] }, rounds: e.rounds, left, look: b.night ? 'night' : 'day', night: b.night, sound, speed: opt.speed, onOut: () => { h.hidden = true; }, onHp: (l, hp) => { (l ? L : R).querySelector('.hp').textContent = ten(Math.max(0, hp)); }, onHit: (l, r) => { const n = el('b', { class: 'cut' + (r.crit ? ' crit' : '') }, r.dmg > 0 ? `${r.crit ? '暴击 ' : ''}-${r.dmg}%` : '没打动'); (l ? L : R).append(n); } });
-    h.hidden = true;
-  } else for (const r of e.rounds) { sound(r.way === 'main' ? 'cannon' : 'gun'); await b.shoot(r.by, r.on, { big: r.way === 'main', crit: r.crit }); sound('boom', 0.6); if (S.g !== g) return; pop(r.on === e.a ? e.ac : e.bc, `${r.crit ? '暴击 ' : ''}-${r.dmg}%`, 'bad'); await b.pause(0.16); }
+    const done = () => { h.hidden = true; delete $('app').dataset.fight; }; if (['card', 'cmds'].some(id => !$(id).hidden && $(id).getBoundingClientRect().top < box.y + box.h + 4)) $('app').dataset.fight = '';   // 横屏矮，分屏会压到下面的信息卡和按钮，演的时候先收起来
+    await S.duel.play({ a: { k: U[e.ka], p: e.pa, hp: e.ha, t: g.t[e.ac], owner: g.own[e.ac], hide: e.hide[0] }, b: { k: U[e.kb], p: e.pb, hp: e.hb, t: g.t[e.bc], owner: g.own[e.bc], hide: e.hide[1] }, rounds: e.rounds, left, look: b.night ? 'night' : 'day', night: b.night, sound, speed: opt.speed, onOut: done, onHp: (l, hp) => { (l ? L : R).querySelector('.hp').textContent = ten(Math.max(0, hp)); }, onHit: (l, r) => { const n = el('b', { class: 'cut' + (r.crit ? ' crit' : '') }, r.dmg > 0 ? `${r.crit ? '暴击 ' : ''}-${r.dmg}%` : '没打动'); (l ? L : R).append(n); } });
+    done();
+  } else for (const [i, r] of e.rounds.entries()) {   // 打一下，掉一下，再轮到对面还手，看得出谁先谁后
+    if (i) await b.pause(0.34); if (S.g !== g) return;
+    sound(r.way === 'main' ? 'cannon' : 'gun'); await b.shoot(r.by, r.on, { big: r.way === 'main', crit: r.crit }); if (S.g !== g) return;
+    sound('boom', 0.6); const o = b.get(r.on); if (o) b.health(o, r.hp); pop(r.on === e.a ? e.ac : e.bc, `${r.crit ? '暴击 ' : ''}-${r.dmg}%`, 'bad'); await b.pause(0.16);
+  }
   if (S.g !== g) return;
   for (const r of e.rounds) label(r.on, r.hp);
 }

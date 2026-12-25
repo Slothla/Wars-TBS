@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, dump, load, clone, ten, stars, powersReady, priceOf, menuAt, make, put, holds, incomeOf } from '../src/rules/game.js';
+import { newGame, dump, load, clone, ten, stars, starsNeeded, powersReady, priceOf, menuAt, make, put, holds, incomeOf } from '../src/rules/game.js';
 import { play, begin, dropSpots } from '../src/rules/play.js';
 import { reach, pathTo, stopAt, moveOf } from '../src/rules/move.js';
 import { forecast, expect, hurt, canHit, farthest, inRange } from '../src/rules/fight.js';
 import { view, sees } from '../src/rules/sight.js';
-import { COS, STAR } from '../src/data/cos.js';
+import { COS, CO, STAR } from '../src/data/cos.js';
 import { UNITS, U, MAIN, SIDE } from '../src/data/units.js';
+import { MAPS } from '../src/data/maps.js';
 import { TERRAIN, T } from '../src/data/terrain.js';
 
 const FIELD = { id: 't', name: '试验场', seats: 2, rows: [
@@ -123,7 +124,7 @@ test('导弹井：炸半径两格，不会炸死，用完就空', () => {
 
 test('能量：挨打攒得比打人快，开招扣能量，越开越贵', () => {
   const g = calm(start('dash', 'dash')), a = add(g, 'heavy', 0, 2, 4), b = add(g, 'heavy', 1, 2, 5); play(g, { do: 'go', u: a.id, then: 'hit', at: b.id });
-  const [x, y] = g.players.map(p => p.cos[0].charge); assert.ok(y > x && x > 0); g.players[0].cos[0].charge = STAR * 6;
+  const [x, y] = g.players.map(p => p.cos[0].charge); assert.ok(y > x && x > 0); g.players[0].cos[0].charge = STAR * CO.dash.p2.star;
   assert.deepEqual(powersReady(g.players[0]), [1, 2]); play(g, { do: 'power', lv: 2 }); assert.equal(stars(g.players[0].cos[0]), 0); assert.equal(g.players[0].cos[0].uses, 1); assert.deepEqual(powersReady(g.players[0]), []);
   const t = add(g, 'tank', 0, 5, 5); assert.equal(moveOf(g, t), 8); flip(g); assert.equal(g.players[0].pow, 2); flip(g); assert.equal(g.players[0].pow, 0);
 });
@@ -131,7 +132,7 @@ test('能量：挨打攒得比打人快，开招扣能量，越开越贵', () =>
 test('双指挥官：换手、合击打两轮、开招当回合不能换', () => {
   const g = calm(start(['dash', 'liv'], ['mil', 'tide'])), p = g.players[0], t = add(g, 'tank', 0, 2, 4);
   play(g, { do: 'end', swap: true }); assert.equal(p.on, 1); flip(g);
-  p.cos.forEach(s => { s.charge = STAR * 7; }); assert.ok(powersReady(p).includes(3)); play(g, { do: 'power', lv: 3 }); assert.equal(p.on, 1);
+  p.cos.forEach(s => { s.charge = STAR * 9; }); assert.ok(powersReady(p).includes(3)); play(g, { do: 'power', lv: 3 }); assert.equal(p.on, 1);
   go(g, t, 3, 4); assert.ok(t.done); play(g, { do: 'end' }); assert.equal(g.turn, 0); assert.equal(p.on, 0); assert.ok(!t.done); assert.equal(p.pow, 2);
   play(g, { do: 'end' }); assert.equal(g.turn, 1);
   g.players[1].cos[0].charge = STAR * 9; play(g, { do: 'power', lv: 1 }); assert.throws(() => play(g, { do: 'end', swap: true }));
@@ -146,13 +147,13 @@ test('指挥官：每个人的能力都真的生效', () => {
   { const g = duel('bjorn', 0), a = add(g, 'tank', 1, 2, 5), b = add(g, 'tank', 0, 2, 4), still = hurt(g, a, b, a.c, b.c); b.moved = true; assert.ok(hurt(g, a, b, a.c, b.c) > still); g.players[0].pow = 2; assert.ok(forecast(g, a, b).first); }
   { const g = duel('mil', 0), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 2, 5), f = forecast(g, a, b); assert.equal(f.hit[0], f.hit[1]); const r = go(g, a, 2, 4, 'hit', { at: b.id }).find(e => e.t === 'fight').rounds; assert.equal(r[0].dmg, f.hit[0]); }
   { const g = duel('mil', 0), a = add(g, 'arty', 0, 2, 3), b = add(g, 'tank', 1, 2, 5), far = hurt(g, a, b, a.c, b.c); add(g, 'inf', 0, 3, 5); assert.ok(hurt(g, a, b, a.c, b.c) > far); g.players[0].pow = 1; assert.equal(farthest(g, a), 4); g.players[0].pow = 2; go(g, a, 2, 4); }
-  { const g = duel('reynard', 0); const a = add(g, 'heavy', 0, 2, 4), b = add(g, 'tank', 1, 2, 5), was = g.players[0].funds, ev = go(g, a, 2, 4, 'hit', { at: b.id }), hit = ev.find(e => e.t === 'fight').rounds[0], fee = Math.round((ten(hit.was) - ten(hit.hp)) * U.tank.cost / 10 * 0.1 / 100) * 100; assert.ok(fee > 0); assert.equal(g.players[0].funds, was + fee); g.players[0].funds = 20000; g.players[0].pow = 2; assert.equal(priceOf(g, g.players[0], U.tank), 4200); play(g, { do: 'make', at: at(g, 1, 0), kind: 'tank' }); assert.ok(!g.grid[at(g, 1, 0)].done); }
+  { const g = duel('reynard', 0); const a = add(g, 'heavy', 0, 2, 4), b = add(g, 'tank', 1, 2, 5), was = g.players[0].funds, ev = go(g, a, 2, 4, 'hit', { at: b.id }), hit = ev.find(e => e.t === 'fight').rounds[0], fee = Math.round((ten(hit.was) - ten(hit.hp)) * U.tank.cost / 10 * CO.reynard.cut / 100) * 100; assert.ok(fee > 0); assert.equal(g.players[0].funds, was + fee); g.players[0].funds = 20000; g.players[0].pow = 2; assert.equal(priceOf(g, g.players[0], U.tank), 4200); play(g, { do: 'make', at: at(g, 1, 0), kind: 'tank' }); assert.ok(!g.grid[at(g, 1, 0)].done); }
   { const g = duel('tag', 0), i = add(g, 'inf', 0, 1, 2, { hp: 30 }); play(g, { do: 'go', u: i.id, then: 'grab' }); assert.equal(g.cap[at(g, 1, 2)], 10); const g2 = duel('tag', 2), j = add(g2, 'inf', 0, 1, 2, { hp: 30 }); play(g2, { do: 'go', u: j.id, then: 'grab' }); assert.equal(g2.own[at(g2, 1, 2)], 0); }
   { const g = duel('echo', 0), a = add(g, 'tank', 0, 2, 4), b = add(g, 'heavy', 1, 2, 5), one = hurt(g, a, b, a.c, b.c); b.hits = 2; assert.ok(hurt(g, a, b, a.c, b.c) > one); g.players[0].pow = 2; assert.equal(forecast(g, a, b).back, null); }
   { const g = duel('echo', 0), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 2, 5); flip(g); go(g, b, 2, 5, 'hit', { at: a.id }); flip(g); assert.equal(b.hits, 1, '它进攻时吃到的反击也算挨过一下'); flip(g); assert.equal(b.hits, 0); }
   { const g = duel('dash', 2), a = add(g, 'tank', 0, 2, 4), b = add(g, 'inf', 1, 2, 5, { hp: 10 }), c = add(g, 'inf', 1, 3, 4, { hp: 10 }); play(g, { do: 'go', u: a.id, then: 'hit', at: b.id }); assert.ok(!a.done); play(g, { do: 'go', u: a.id, then: 'hit', at: c.id }); assert.ok(a.done, '只能再动一次'); }
   { const g = duel('heron', 0), h = add(g, 'heli', 0, 5, 5, { done: true }), t = add(g, 'tank', 0, 4, 5, { done: true }); g.players[0].cos[0].charge = STAR * 7; play(g, { do: 'power', lv: 2 }); assert.ok(!h.done && t.done); }
-  { const g = duel('tide', 0), t = add(g, 'tank', 1, 6, 4); g.players[0].cos[0].charge = STAR * 6; play(g, { do: 'power', lv: 2 }); flip(g); assert.equal(moveOf(g, t), 4); flip(g); assert.equal(moveOf(g, t), 6); }
+  { const g = duel('tide', 0), t = add(g, 'tank', 1, 6, 4); g.players[0].cos[0].charge = STAR * 9; play(g, { do: 'power', lv: 2 }); flip(g); assert.equal(moveOf(g, t), 4); flip(g); assert.equal(moveOf(g, t), 6); }
 });
 
 test('存档：存下来再读，接着打一模一样', () => {
@@ -169,4 +170,21 @@ test('全灭判负；油耗、造兵上限、非法命令都拦得住', () => {
 test('指挥官资料齐全', () => {
   for (const c of COS) { for (const k of ['id', 'name', 'en', 'from', 'icon', 'bio', 'look']) assert.ok(c[k], `${c.id} 缺 ${k}`); for (const k of ['open', 'p1', 'p2', 'win', 'lose']) assert.ok(c.lines[k]); assert.ok(c.p1.star < c.p2.star); }
   assert.equal(new Set(COS.map(c => c.icon)).size, COS.length); assert.ok(TERRAIN.every(t => t.name && t.say));
+});
+
+test('每天开始自动攒半颗星，替补攒一半，攒满就停', () => {
+  const g = newGame({ map: MAPS[0], seats: [{ cos: ['dash', 'liv'] }, { cos: ['bjorn'] }] }); begin(g); const p = g.players[0]; assert.equal(stars(p.cos[0]), 0); flip(g); flip(g);
+  assert.equal(stars(p.cos[0]), 0.5); assert.equal(stars(p.cos[1]), 0.25); p.cos[0].uses = 2; const was = stars(p.cos[0]); flip(g); flip(g); assert.ok(Math.abs(stars(p.cos[0]) - was - 0.5) < 1e-9, '招越开越贵，但每天还是半颗');
+  p.cos[0].charge = 1e9; flip(g); flip(g); assert.equal(stars(p.cos[0]), starsNeeded(p.cos[0], 2));
+});
+
+test('后手送兵可以关掉', () => {
+  const seats = [{ cos: ['dash'] }, { cos: ['bjorn'] }], n = gift => { const g = newGame({ map: MAPS[0], seats, gift }); return [0, 1].map(p => g.units.filter(u => u.p === p).length); };
+  assert.deepEqual(n(true), [1, 2]); assert.deepEqual(n(false), [1, 1]);
+});
+
+test('兵力记录：每天一笔，终局再一笔，赶在败方撤走之前', () => {
+  const g = newGame({ map: MAPS[0], seats: [{ cos: ['dash'] }, { cos: ['bjorn'] }] }); begin(g); assert.deepEqual(g.log, [[1, 1000, 2000]]); flip(g); flip(g); assert.equal(g.log.length, 2); assert.equal(g.log[1][0], 2);
+  play(g, { do: 'quit' }); assert.equal(g.over.team, 1); assert.deepEqual(g.log.at(-1), [2, 1000, 2000]);
+  const four = newGame({ map: MAPS.find(m => m.fold === 'quad'), seats: Array(4).fill({ cos: ['dash'] }) }); begin(four); play(four, { do: 'quit' }); while (four.turn !== 0 && four.day === 1) flip(four); assert.equal(four.log.at(-1)[1], null);
 });

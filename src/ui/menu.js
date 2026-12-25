@@ -1,6 +1,7 @@
 // 标题、开局设置、各种弹窗、图鉴、结算。
 import { S, opt, keepOpt, save, readSave, dropSave, seen, team, human, learn, isNight } from './state.js';
 import { $, el, face, meter, money, paintArmy, minimap, shield, starSvg, crest } from './bits.js';
+import { story, curve } from './chart.js';
 import { refresh, plates, buttons, card, pads, say, banner, levelOf } from './hud.js';
 import { settle } from './show.js';
 import { clear, next, order, end, nextUnit, danger, paint, place } from './play.js';
@@ -12,6 +13,7 @@ import { MAPS } from '../data/maps.js';
 import { DEMO } from '../data/demo.js';
 import { newGame, load, menuAt, priceOf, priceOf as cost, stars, starsNeeded, powersReady, incomeOf, holds, armyValue, ten } from '../rules/game.js';
 import { begin } from '../rules/play.js';
+import { LEVEL_NAME } from '../ai/brain.js';
 import { sound, audio, wake } from '../audio.js';
 
 // ── 弹窗 ──
@@ -27,13 +29,13 @@ export function title() {
   $('title').replaceChildren(el('div', { class: 'poster' }, el('h1', {}, '沙盘战争'), el('p', {}, '同样的兵，不同的人。'), el('div', { class: 'keys' }, s ? el('button', { class: 'btn main', onclick: () => { wake(); resume(s); } }, '继续', el('small', {}, `${s.g.map.name}，第 ${s.g.day} 天`)) : null, el('button', { class: `btn${s ? '' : ' main'}`, onclick: () => { wake(); sound('pick'); setup(); } }, '开战'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); pedia(); } }, '图鉴'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); settings(); } }, '设置')))); $('title').hidden = false;
   demo();
 }
-const clearUi = () => { for (const id of ['acts', 'odds', 'card', 'duel', 'banner', 'cutin']) $(id).hidden = true; $('pops').replaceChildren(); say(''); };
+const clearUi = () => { for (const id of ['acts', 'odds', 'card', 'duel', 'banner', 'cutin']) $(id).hidden = true; $('pops').replaceChildren(); delete $('app').dataset.fight; say(''); };
 function demo() { S.demo = true; S.watch = true; S.me = 0; S.fast = false; const g = load(structuredClone(DEMO)); g.players.forEach(p => { p.ai = 'normal'; }); enter(g); S.board.now.yaw = S.board.goal.yaw += 0.5; next(); }
 function enter(g) { S.g = g; S.eye = null; S.knownBy = g.players.map(() => [...g.own]); S.known = S.knownBy[S.me]; S.board.skip = false; S.duel.on = false; S.board.mine = S.demo || S.watch ? -1 : g.own.findIndex((o, c) => o === S.me && TERRAIN[g.t[c]].id === 'hq'); S.board.setGame(g); learn(); refresh(); pads(); S.board.fit(); S.board.home(true); settle(); refresh(); S.at = null; card(null); S.danger = false; clear(); if (S.demo) { S.board.goal.pitch = 0.74; S.board.goal.dist = S.board.base * 0.86; S.board.now = { ...S.board.goal }; } }
 function open(g, me) { S.demo = false; $('title').hidden = true; $('end').hidden = true; $('sheet').hidden = true; $('app').dataset.screen = 'play'; S.me = me; S.watch = !g.players.some(p => !p.ai); enter(g); if (S.board.mine >= 0 && (innerWidth <= 820 || innerHeight <= 520 || matchMedia('(pointer: coarse)').matches)) S.board.close(S.board.mine); }
 export function resume(s = readSave()) { if (!s) return title(); S.run++; open(s.g, s.me); say('接着上次打'); if (S.g.over) return finish(); next(); }
 async function start(conf) {
-  S.run++; keep(conf); const map = MAPS.find(m => m.id === conf.map), g = newGame({ map, seats: conf.seats.slice(0, map.fold === 'quad' ? 4 : 2).map(s => ({ cos: conf.duo ? s.cos.slice(0, 2) : [s.cos[0]], ai: s.by === 'me' ? null : s.by })), fog: conf.fog, funds: conf.funds, seed: (Math.random() * 4294967296) >>> 0 });
+  S.run++; keep(conf); const map = MAPS.find(m => m.id === conf.map), g = newGame({ map, seats: conf.seats.slice(0, map.fold === 'quad' ? 4 : 2).map(s => ({ cos: conf.duo ? s.cos.slice(0, 2) : [s.cos[0]], ai: s.by === 'me' ? null : s.by })), fog: conf.fog, funds: conf.funds, gift: conf.gift !== false, seed: (Math.random() * 4294967296) >>> 0 });
   const ev = begin(g); open(g, Math.max(0, g.players.findIndex(p => !p.ai))); save(); const me = g.players[S.me], c = CO[me.cos[0].id]; if (!S.watch) say(`${c.name}：${c.lines.open}`, 4200); await banner('第 1 天', `${ARMIES[g.turn].name} ${CO[g.players[g.turn].cos[0].id].name}`, g.turn); next();
   if (!opt.played && !S.watch) { opt.played = true; keepOpt(); setTimeout(() => { if (S.g === g && S.mode === 'idle') say('点自己的部队，再点蓝格子。空工厂点一下能造兵', 6000); }, 4300); }
 }
@@ -42,13 +44,15 @@ const keep = conf => { opt.setup = structuredClone(conf); keepOpt(); };
 // ── 开局设置 ──
 // 后手会多送一两队兵，写出来，免得人以为电脑在作弊
 const gift = (map, i) => { const got = {}; for (const [p, k] of map.extra ?? []) if (p === i + 1) got[k] = (got[k] ?? 0) + 1; const list = Object.entries(got).map(([k, n]) => `${n} 队${U[k].name}`); return `第 ${i + 1} 个动${list.length ? `，多送 ${list.join('、')}` : ''}`; };
-const fresh = () => ({ map: 'first', fog: false, duo: false, funds: 0, seats: [{ by: 'me', cos: ['liv', 'dash'] }, { by: 'normal', cos: ['bjorn', 'mil'] }, { by: 'normal', cos: ['reynard', 'tag'] }, { by: 'normal', cos: ['heron', 'tide'] }] });
+// 先动手的占便宜。具体占多少，是两个同难度的电脑从 0 资金开始互打数出来的（maps.js 的 odds），跟着选的对手难度变，写给人看着选
+const odds = (map, on, by) => { if (map.fold === 'quad') return on ? '第二、三个动的多送几队步兵，四家差不多' : '第二个动的那家会很吃亏'; const level = by.includes('hard') || !by.some(x => x !== 'me') ? 'hard' : 'normal'; return `两个${LEVEL_NAME[level]}互打，先手赢 ${map.odds[level][on ? 0 : 1]}%`; };
+const fresh = () => ({ map: 'first', fog: false, duo: false, gift: true, funds: 0, seats: [{ by: 'me', cos: ['liv', 'dash'] }, { by: 'normal', cos: ['bjorn', 'mil'] }, { by: 'normal', cos: ['reynard', 'tag'] }, { by: 'normal', cos: ['heron', 'tide'] }] });
 export function setup() {
   const conf = { ...fresh(), ...(opt.setup ?? {}) }; if (!MAPS.some(m => m.id === conf.map)) conf.map = 'first'; const draw = () => {
     const map = MAPS.find(m => m.id === conf.map), n = map.fold === 'quad' ? 4 : 2, scroll = $('sheet').querySelector('.maps')?.scrollLeft ?? 0, top = $('sheet').querySelector('.body')?.scrollTop ?? 0;
     const maps = el('div', { class: 'maps' }, MAPS.map(m => el('button', { class: 'map', 'aria-pressed': String(m === map), onclick: () => { sound('tap'); conf.map = m.id; draw(); } }, el('span', { class: 'pic' }, minimap(m, 6)), el('b', {}, m.name), el('small', {}, `${m.size}图，${m.time}`))));
-    const seat = (s, i) => paintArmy(el('div', { class: 'seat' }, el('b', { class: 'side' }, ARMIES[i].name, el('small', {}, gift(map, i))), el('div', { class: 'cos' }, s.cos.slice(0, conf.duo ? 2 : 1).map((id, k) => el('button', { class: 'cob', onclick: () => pickCo(id, i, v => { const o = s.cos.indexOf(v); if (o >= 0 && o !== k) s.cos[o] = s.cos[k]; s.cos[k] = v; draw(); }, draw) }, face(id, i), el('span', {}, el('b', {}, CO[id].name), el('small', {}, CO[id].day.name))))), seg([['me', '你'], ['easy', '新兵'], ['normal', '老兵'], ['hard', '名将']], s.by, v => { s.by = v; draw(); }, `${ARMIES[i].name}由谁操作`)), i);
-    sheet('开战', [el('div', { class: 'pick' }, maps, el('p', { class: 'say' }, map.say)), el('div', { class: 'seats' }, conf.seats.slice(0, n).map(seat)), el('div', { class: 'rules' }, el('div', {}, el('span', {}, '战雾'), seg([[false, '关'], [true, '开']], conf.fog, v => { conf.fog = v; draw(); }, '战雾'), el('small', {}, '看不见的地方要派人去看')), el('div', {}, el('span', {}, '双指挥官'), seg([[false, '关'], [true, '开']], conf.duo, v => { conf.duo = v; draw(); }, '双指挥官'), el('small', {}, '每回合能换人，两人都攒满可以合击')), el('div', {}, el('span', {}, '开局资金'), seg([[0, '0'], [10000, '1 万'], [30000, '3 万']], conf.funds, v => { conf.funds = v; draw(); }, '开局资金'), el('small', {}, '嫌前几天太慢就多给点')))], { wide: true, foot: el('button', { class: 'btn main go', onclick: () => { sound('pick'); start(conf); } }, '开战') });
+    const seat = (s, i) => paintArmy(el('div', { class: 'seat' }, el('b', { class: 'side' }, ARMIES[i].name, el('small', {}, gift(conf.gift ? map : {}, i))), el('div', { class: 'cos' }, s.cos.slice(0, conf.duo ? 2 : 1).map((id, k) => el('button', { class: 'cob', onclick: () => pickCo(id, i, v => { const o = s.cos.indexOf(v); if (o >= 0 && o !== k) s.cos[o] = s.cos[k]; s.cos[k] = v; draw(); }, draw) }, face(id, i), el('span', {}, el('b', {}, CO[id].name), el('small', {}, CO[id].day.name))))), seg([['me', '你'], ['easy', '新兵'], ['normal', '老兵'], ['hard', '名将']], s.by, v => { s.by = v; draw(); }, `${ARMIES[i].name}由谁操作`)), i);
+    sheet('开战', [el('div', { class: 'pick' }, maps, el('p', { class: 'say' }, map.say)), el('div', { class: 'seats' }, conf.seats.slice(0, n).map(seat)), el('div', { class: 'rules' }, el('div', {}, el('span', {}, '战雾'), seg([[false, '关'], [true, '开']], conf.fog, v => { conf.fog = v; draw(); }, '战雾'), el('small', {}, '看不见的地方要派人去看')), el('div', {}, el('span', {}, '双指挥官'), seg([[false, '关'], [true, '开']], conf.duo, v => { conf.duo = v; draw(); }, '双指挥官'), el('small', {}, '每回合能换人，两人都攒满可以合击')), map.extra ? el('div', {}, el('span', {}, '后手送兵'), seg([[true, '送'], [false, '不送']], conf.gift, v => { conf.gift = v; draw(); }, '后手送兵'), el('small', {}, odds(map, conf.gift, conf.seats.slice(0, n).map(s => s.by)))) : null, el('div', {}, el('span', {}, '开局资金'), seg([[0, '0'], [10000, '1 万'], [30000, '3 万']], conf.funds, v => { conf.funds = v; draw(); }, '开局资金'), el('small', {}, '嫌前几天太慢就多给点')))], { wide: true, foot: el('button', { class: 'btn main go', onclick: () => { sound('pick'); start(conf); } }, '开战') });
     $('sheet').querySelector('.maps').scrollLeft = scroll; $('sheet').querySelector('.body').scrollTop = top;
   }; draw(); const row = $('sheet').querySelector('.maps'), on = row.querySelector('[aria-pressed=true]'), a = row.getBoundingClientRect(), b = on.getBoundingClientRect(); row.scrollLeft += b.left + b.width / 2 - a.left - a.width / 2;   // 只滚这一条，scrollIntoView 会连整页一起推歪
 }
@@ -83,7 +87,8 @@ export function settings() {
 // ── 图鉴 ──
 const HELP = [
   ['怎么玩', ['点自己的部队，蓝色是能走的格子，浅红是走过去能打到的范围。', '点一个蓝格子出菜单；直接点红格子里的敌人，会自动挑个好位置，给你看预测。', '点空工厂造兵。步兵和火箭兵能占据点，满耐久两回合拿下一座。', '点敌人看它的活动范围，右下角“威胁”一次看全部。']],
-  ['跟高战一样的', ['同一套地形星、反击、补给、合流、战雾和指挥官能量。', '间接部队动了就不能打，挨打不还手。', '占掉司令部，或者把对方打光，就赢了。']],
+  ['跟高战一样的', ['同一套地形星、反击、补给、合流、战雾和指挥官能量，一颗星也是 9,000。', '间接部队动了就不能打，挨打不还手。', '占掉司令部，或者把对方打光，就赢了。']],
+  ['跟高战不一样的', ['每天开始自动攒半颗星，第一次开招能早两三天。', '先动手的占便宜，所以后手开局多送兵。不想送，开战页能关。']],
   ['火纹玩家要注意', ['部队没有名字也不会升级，死了再造，别心疼。', '耐久越低打得越轻，先手开火特别占便宜。', '兵种全阵营一样，差别只在指挥官。']],
   ['电脑操作', ['左键点选，拖空地转视角，右键拖平移，滚轮缩放，右键点一下取消。', '方向键移光标，回车确认，Esc 取消，N 下一队，V 威胁范围，E 结束回合，Q、R 转视角，H 回正。']],
   ['手机操作', ['单指拖平移，双指捏缩放、拧转向、一起上下推调俯仰。']],
@@ -100,10 +105,12 @@ export function pedia(tab = 'unit') {
 }
 
 // ── 结算、换人幕布 ──
+// 没记几天的（旧版开的局）就不画了
+function recap(g, who, you) { if ((g.log?.length ?? 0) < 3) return null; const s = story(g, who, you); return [el('p', { class: 'story' }, s.text, g.log[0][0] > 1 ? el('small', {}, `（从第 ${g.log[0][0]} 天才开始记）`) : null), curve(g, { at: s.at, name: p => ARMIES[p.i].name })]; }
 export function finish() {
   const g = S.g; S.run++; if (S.demo) { setTimeout(() => { if (S.demo) demo(); }, 2600); return; } dropSave(); clear('busy'); refresh(); $('cmds').replaceChildren();
   const win = g.players.find(p => p.team === g.over.team), won = !S.watch && g.over.team === team(), solo = g.players.filter(p => !p.ai).length === 1, c = CO[(solo && !won ? g.players[S.me] : win).cos[(solo && !won ? g.players[S.me] : win).on].id], who = solo && !won ? S.me : win.i; sound(won || !solo ? 'win' : 'lose');
-  $('end').replaceChildren(paintArmy(el('div', { class: 'panel done' }, el('div', { class: 'winner' }, face(c.id, who, 'huge'), el('div', {}, el('h2', {}, S.watch || !solo ? `${ARMIES[win.i].name}赢了` : won ? '赢了' : '输了'), el('p', {}, `“${won || S.watch || !solo ? c.lines.win : c.lines.lose}”`))), el('p', { class: 'say' }, `${g.map.name}，第 ${g.day} 天，${{ hq: '司令部易主', rout: '一方部队打光', time: '时间到', quit: '有人认输' }[g.over.why]}`), el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['', '造了', '打掉', '损失', '占了'].map(x => el('th', {}, x)))), el('tbody', {}, g.players.map(p => paintArmy(el('tr', {}, el('th', {}, ARMIES[p.i].name, levelOf(p) ? el('small', {}, levelOf(p)) : null), [p.stat.made, money(p.stat.kill), money(p.stat.lost), p.stat.took].map(x => el('td', {}, x))), p.i))))), el('div', { class: 'row' }, el('button', { class: 'btn main', onclick: () => { $('end').hidden = true; start(opt.setup); } }, '同样设置再来'), el('button', { class: 'btn', onclick: () => { $('end').hidden = true; setup(); } }, '换个打法'), el('button', { class: 'btn', onclick: title }, '回标题'))), who)); $('end').hidden = false;
+  $('end').replaceChildren(paintArmy(el('div', { class: 'panel done' }, el('div', { class: 'winner' }, face(c.id, who, 'huge'), el('div', {}, el('h2', {}, S.watch || !solo ? `${ARMIES[win.i].name}赢了` : won ? '赢了' : '输了'), el('p', {}, `“${won || S.watch || !solo ? c.lines.win : c.lines.lose}”`))), el('p', { class: 'say' }, `${g.map.name}，第 ${g.day} 天，${{ hq: '司令部易主', rout: '一方部队打光', time: '时间到', quit: '有人认输' }[g.over.why]}`), recap(g, solo ? S.me : win.i, solo), el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['', '造了', '打掉', '损失', '占了'].map(x => el('th', {}, x)))), el('tbody', {}, g.players.map(p => paintArmy(el('tr', {}, el('th', {}, ARMIES[p.i].name, levelOf(p) ? el('small', {}, levelOf(p)) : null), [p.stat.made, money(p.stat.kill), money(p.stat.lost), p.stat.took].map(x => el('td', {}, x))), p.i))))), el('div', { class: 'row' }, el('button', { class: 'btn main', onclick: () => { $('end').hidden = true; start(opt.setup); } }, '再来一局'), el('button', { class: 'btn', onclick: () => { $('end').hidden = true; setup(); } }, '换个打法'), el('button', { class: 'btn', onclick: title }, '回标题'))), who)); $('end').hidden = false;
 }
 export const curtain = p => new Promise(done => { const n = paintArmy($('curtain'), p.i); n.replaceChildren(el('div', {}, el('b', {}, `轮到${ARMIES[p.i].name}`), el('p', {}, '把设备交给对方，好了再点。'), el('button', { class: 'btn main', onclick: () => { n.hidden = true; done(); } }, '我是' + ARMIES[p.i].name))); n.hidden = false; });
 

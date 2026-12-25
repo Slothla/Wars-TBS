@@ -444,7 +444,7 @@ function wantPower(m) {
   const fighters = m.mine.filter(u => u.k.range), busy = fighters.filter(u => { const r = u.k.indirect ? [u.c] : reach(g, u).list; return m.foe.some(e => canHit(u, e) && r.some(c => inRange(g, u, c, e.c))); });
   const sum = list => list.reduce((n, u) => n + u.k.cost * u.hp / 100, 0), share = sum(busy) / Math.max(1, sum(fighters)), full = stars(slot) >= starsNeeded(slot, 2);
   const need = lv >= 2 ? 0.3 : 0.55;
-  const miss = m.mine.reduce((n, u) => n + Math.min(lv === 2 ? 30 : 20, 100 - u.hp) / 100 * u.k.cost, 0);
+  const miss = m.mine.reduce((n, u) => n + Math.min(coOf(me).heal?.[lv] ?? 0, 100 - u.hp) / 100 * u.k.cost, 0);
   const special = {
     liv: () => miss > (lv >= 2 ? 11000 : 7000),
     reynard: () => { const s = g.own.filter((o, c) => o === me.i && terrain(g, c).make && !g.grid[c]).length; return lv >= 2 ? me.funds > 14000 && s >= 2 : m.P.patience < 0.6 && me.funds > 9000 && s >= 2 && share > 0.2; },
@@ -455,6 +455,6 @@ function wantPower(m) {
   }[id];
   if (lv === 3) return share > 0.3 ? 3 : 0;
   if (lv === 1 && m.P.patience > 0.6 && !['liv', 'bjorn', 'tag'].includes(id)) return 0;          // 名将会憋大招
-  if (special) return special() ? lv : full && share > 0.6 && !['reynard', 'heron'].includes(id) ? lv : 0;
+  if (special) return special() ? lv : full && share > (id === 'heron' ? 0.5 : 0.6) && id !== 'reynard' ? lv : 0;
   return share > need ? lv : 0;
 }

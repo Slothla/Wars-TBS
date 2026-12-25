@@ -3,24 +3,26 @@
 import * as T from '../../vendor/three.js';
 import { ARMIES } from '../data/armies.js';
 import { TERRAIN } from '../data/terrain.js';
+import { piece } from './kit.js';
 import { model, SPIN, FLY } from './models.js';
 import { prop } from './props.js';
 import { Fx } from './fx.js';
 import { LOOKS } from './look.js';
+import { RIM, inked } from './ground.js';
 
 const ten = hp => Math.ceil(hp / 10), ease = t => 1 - (1 - t) ** 3, V = (x, y, z) => new T.Vector3(x, y, z);
 // 满编站几个
-const SQUAD = { inf: 5, at: 5, recon: 5, apc: 4, arty: 5, tank: 5, flak: 5, sam: 4, mlrs: 4, heavy: 4, giant: 3, lift: 3, heli: 4, jet: 3, bomber: 3, ghost: 3, barge: 3, cruiser: 3, sub: 3, ship: 2, carrier: 2 };
+const SQUAD = { inf: 5, at: 5, recon: 5, apc: 4, arty: 5, tank: 5, flak: 5, sam: 4, mlrs: 4, heavy: 3, giant: 2, lift: 3, heli: 4, jet: 3, bomber: 3, ghost: 3, barge: 3, cruiser: 3, sub: 3, ship: 2, carrier: 2 };
 const SPOTS = { 2: [[0.35, 0.35], [-0.75, -0.75]], 3: [[0.4, 0.55], [-0.7, 0.05], [0.25, -0.85]], 4: [[0.5, 0.6], [-0.75, 0.5], [0.1, -0.35], [-1.05, -0.65]], 5: [[0.55, 0.65], [-0.55, 0.72], [0.05, -0.1], [-1.1, -0.15], [0.35, -0.95]] };
 // 开火的演法：[怎么打, 一轮打几下, 弹着点动静多大]
 const STYLE = { inf: { side: ['gun', 4] }, at: { main: ['rocket', 1, 0.8], side: ['gun', 4] }, recon: { side: ['gun', 6] }, arty: { main: ['shell', 1, 1.05] }, tank: { main: ['shell', 1, 0.85], side: ['gun', 6] }, flak: { main: ['gun', 9] }, sam: { main: ['rocket', 1, 1.1] }, mlrs: { main: ['rocket', 4, 0.75] }, heavy: { main: ['shell', 1, 1.15], side: ['gun', 6] }, giant: { main: ['shell', 2, 1.2], side: ['gun', 6] }, heli: { main: ['rocket', 2, 0.75], side: ['gun', 6] }, jet: { main: ['rocket', 1, 0.95] }, bomber: { main: ['bomb', 3, 1.3] }, ghost: { main: ['rocket', 2, 0.95] }, cruiser: { main: ['rocket', 2, 0.9], side: ['gun', 9] }, sub: { main: ['torpedo', 1, 1.3] }, ship: { main: ['shell', 3, 1.25] }, carrier: { main: ['rocket', 2, 1] } };
-const MUZZLE = { inf: [0.1, 0.32, 0.42], at: [0.21, 0.5, 0.4], recon: [0, 0.48, 0.2], arty: [0, 0.66, 0.44], tank: [0, 0.35, 0.56], flak: [0, 0.7, 0.3], sam: [0, 0.55, 0.1], mlrs: [0, 0.5, 0.15], heavy: [0, 0.42, 0.7], giant: [0, 0.55, 0.72], heli: [0, 0.08, 0.2], jet: [0, 0.06, 0.1], bomber: [0, -0.05, 0.08], ghost: [0, 0.05, 0.1], cruiser: [0, 0.32, 0.36], sub: [0, 0.02, 0.44], ship: [0, 0.32, 0.55], carrier: [0.14, 0.34, 0.3] };
+const MUZZLE = { inf: [0.1, 0.32, 0.42], at: [0.21, 0.5, 0.4], recon: [0, 0.57, 0.12], arty: [0, 0.85, 0.65], tank: [0, 0.31, 0.46], flak: [0, 0.8, 0.4], sam: [0, 0.7, 0.16], mlrs: [0, 0.65, 0.13], heavy: [0, 0.43, 0.71], giant: [0, 0.48, 0.73], heli: [0, 0.08, 0.2], jet: [0, 0.06, 0.1], bomber: [0, -0.05, 0.08], ghost: [0, 0.05, 0.1], cruiser: [0, 0.32, 0.36], sub: [0, 0.02, 0.44], ship: [0, 0.32, 0.55], carrier: [0.14, 0.34, 0.3] };
 
 class Side {
   constructor(dir) {
     this.dir = dir; this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(27, 1, 0.1, 60); this.hemi = new T.HemisphereLight(); this.sun = new T.DirectionalLight(); this.sun.position.set(-3 * dir, 7, 5); this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); Object.assign(this.sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -3, near: 1, far: 18 }); this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.02;
     this.set = new T.Group(); this.team = new T.Group(); this.scene.add(this.hemi, this.sun, this.set, this.team); this.fx = new Fx(this.scene); this.quake = 0; this.drift = [];
-    this.mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.04 }); this.hot = new T.MeshStandardMaterial({ vertexColors: true, emissive: '#fff', emissiveIntensity: 0.7 }); this.solid = new T.MeshLambertMaterial({ vertexColors: true });
+    this.mat = inked(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.04 })); this.hot = inked(new T.MeshStandardMaterial({ vertexColors: true, emissive: '#fff', emissiveIntensity: 0.7 })); this.solid = new T.MeshLambertMaterial({ vertexColors: true });
   }
   setup({ k, p, hp, t, hide }, look, night) {
     this.k = k; this.p = p; this.hp = hp; const L = LOOKS[look], id = TERRAIN[t].id, wet = ['sea', 'reef', 'river', 'bridge'].includes(id) || k.kind === 'sea', air = k.kind === 'air'; this.air = air; this.sea = k.kind === 'sea';
@@ -46,10 +48,10 @@ class Side {
     if ((!wet && id !== 'shoal') || id === 'river' || id === 'bridge') for (let i = 0; i < 5; i++) lump(-8 + i * 4 + rnd(i + 70) * 2, -0.4, -10.5 - rnd(i) * 2, 2.4 + rnd(i + 11) * 1.6, night ? '#3d5a50' : i % 2 ? '#8db476' : '#7ea86c');
     for (let i = 0; i < (air ? 9 : 4); i++) { const cl = new T.Group(); for (let j = 0; j < 3; j++) { const o = new T.Mesh(new T.IcosahedronGeometry(0.34 + rnd(i * 3 + j) * 0.3, 1), new T.MeshLambertMaterial({ color: night ? '#5f7196' : '#ffffff', flatShading: true })); o.position.set((j - 1) * 0.5, (j === 1 ? 0.12 : 0), 0); o.scale.y = 0.55; cl.add(o); } cl.position.set((rnd(i + 21) - 0.5) * 14, (air ? 1.3 : 3.2) + rnd(i + 33) * 2.4, -6 - rnd(i + 45) * 5); this.set.add(cl); this.drift.push(Object.assign(cl, { slow: 0.35 })); }
     // 一队人
-    this.team.clear(); this.men = []; const full = SQUAD[k.id], n = Math.max(1, Math.ceil(ten(hp) * full / 10)), yaw = 1.16 * this.dir, big = { heavy: 1.02, giant: 1.08, ship: 1.55, carrier: 1.6, cruiser: 1.35, sub: 1.35, barge: 1.35, jet: 1.15, bomber: 1.3, ghost: 1.25, lift: 1.2, heli: 1.15 }[k.id] ?? (k.foot ? 1.12 : 1.05);
+    this.team.clear(); this.men = []; const full = SQUAD[k.id], n = Math.max(1, Math.ceil(ten(hp) * full / 10)), yaw = 1.16 * this.dir, big = { heavy: 0.98, giant: 1.05, ship: 1.55, carrier: 1.6, cruiser: 1.35, sub: 1.35, barge: 1.35, jet: 1.15, bomber: 1.3, ghost: 1.25, lift: 1.2, heli: 1.15 }[k.id] ?? (k.foot ? 1.12 : 1.05);
     this.big = big; this.high = air ? 0.95 : 0;
     for (let i = 0; i < n; i++) {
-      const [x, z] = SPOTS[full][i], root = new T.Group(), body = new T.Group(), parts = {}; for (const [name, geo] of Object.entries(model(k.id, ARMIES[p]))) { const o = new T.Mesh(geo, this.mat); o.castShadow = o.receiveShadow = true; parts[name] = o; body.add(o); }
+      const [x, z] = SPOTS[full][i], root = new T.Group(), body = new T.Group(), parts = {}; for (const [name, geo] of Object.entries(model(k.id, ARMIES[p]))) { const o = piece(geo, this.mat); parts[name] = o; body.add(o); }
       const spin = (SPIN[k.id] ?? []).map(([name, a1, b1, c1, axis, v]) => { parts[name].position.set(a1, b1, c1); return [parts[name], axis, v]; }); body.rotation.y = yaw + (rnd(i + 200) - 0.5) * 0.08; body.scale.setScalar(big); root.add(body);
       const spread = this.wide ?? 1; root.position.set(x * this.dir * spread * (this.sea || k.id === 'giant' ? 1.25 : 1) * (air ? 1.15 : 1), this.high + (air ? (i % 2) * 0.28 + z * -0.12 : this.sea ? -0.05 : 0), z * (this.sea ? 1.5 : 1.05)); if (hide && k.id === 'sub') body.position.y = -0.14; this.team.add(root); this.men.push({ root, body, parts, spin, at: root.position.clone(), alive: true, seed: rnd(i + 300) * 6 });
     }
@@ -124,7 +126,7 @@ export class Duel {
   render() {
     if (!this.on) return; const cv = this.gl.domElement, W = cv.clientWidth, H = cv.clientHeight, q = this.gl.getPixelRatio(), b = this.layout(W, H), pw = b.w / 2 + b.lean / 2, auto = this.gl.shadowMap.autoUpdate;
     this.gl.shadowMap.autoUpdate = true; this.gl.shadowMap.needsUpdate = true;
-    [this.L, this.R].forEach((s, i) => { const w = Math.ceil(pw * q), h = Math.ceil(b.h * q); if (this.rt[i].width !== w || this.rt[i].height !== h) this.rt[i].setSize(w, h); s.fx.resize(h, 27); s.camera(pw / b.h, this.time); this.gl.setRenderTarget(this.rt[i]); this.gl.render(s.scene, s.cam); });
+    [this.L, this.R].forEach((s, i) => { const w = Math.ceil(pw * q), h = Math.ceil(b.h * q); if (this.rt[i].width !== w || this.rt[i].height !== h) this.rt[i].setSize(w, h); s.fx.resize(h, 27); s.camera(pw / b.h, this.time); RIM.value = 1.3 * 2 * Math.tan(13.5 * Math.PI / 180) / b.h; this.gl.setRenderTarget(this.rt[i]); this.gl.render(s.scene, s.cam); });
     this.gl.setRenderTarget(null); this.gl.shadowMap.autoUpdate = auto;
     const y0 = H - b.y - b.h, y1 = H - b.y, m = b.w / 2, l = b.lean / 2, off = (1 - this.slide) * (b.w * 0.62);
     const poly = (mesh, pts, uv) => { const g = mesh.geometry, idx = []; for (let i = 1; i < pts.length - 1; i++) idx.push(0, i, i + 1); g.setIndex(idx); g.setAttribute('position', new T.Float32BufferAttribute(pts.flatMap(p => [p[0], p[1], 0]), 3)); if (uv) g.setAttribute('uv', new T.Float32BufferAttribute(uv.flat(), 2)); };

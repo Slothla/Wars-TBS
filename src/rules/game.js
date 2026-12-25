@@ -10,12 +10,13 @@ export const terrain = (g, c) => TERRAIN[g.t[c]];
 export const coOf = p => CO[p.cos[p.on].id];
 export const foes = (g, a, b) => g.players[a].team !== g.players[b].team;
 
-// setup: { map, seats: [{ cos: ['liv','dash'], ai: null | 'easy' | 'normal' | 'hard', team }], fog, income, funds, seed, limit }
-export function newGame({ map, seats, fog = false, income = 1000, funds = 0, seed = 1, limit = 0 }) {
-  const b = unfold(map);
+// setup: { map, seats: [{ cos: ['liv','dash'], ai: null | 'easy' | 'normal' | 'hard', team }], fog, income, funds, gift, seed, limit }
+//   gift  后手开局那一两队兵送不送
+export function newGame({ map, seats, fog = false, income = 1000, funds = 0, gift = true, seed = 1, limit = 0 }) {
+  const b = unfold(gift ? map : { ...map, extra: [] });
   const g = {
     v: 1, map: { id: b.id, name: b.name, w: b.w, h: b.h }, t: b.t, own: b.own, cap: Array(b.t.length).fill(0),
-    units: [], next: 1, day: 1, turn: 0, fog, income, limit, rng: seed | 0, over: null,
+    units: [], next: 1, day: 1, turn: 0, fog, income, limit, rng: seed | 0, over: null, log: [],
     players: seats.slice(0, b.seats).map((s, i) => ({
       i, team: s.team ?? i, ai: s.ai ?? null, funds, on: 0, pow: 0, duo: 0, slow: 0, out: false, had: false,
       cos: s.cos.map(id => ({ id, charge: 0, uses: 0 })), stat: { kill: 0, lost: 0, made: 0, took: 0 }, mem: null,

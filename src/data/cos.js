@@ -11,7 +11,7 @@
 //                   by 目标旁边有没有自己人、wet 是不是靠水
 //   move(u, lv) range(u, lv)   移动力、射程加几格
 //   price(lv)       造价乘多少              cut 打掉敌人能收回几成现金
-//   floor(u)        这队挨打至少剩 1 点    fix 据点每天多修几点
+//   floor(u)        这队挨打至少剩 1 点    fix 据点每天多修几点    heal [平时, 小招, 大招] 回多少耐久（10 是 1 点）
 //   mute(foe, lv)   这个敌人反击不了       first(lv) 反击抢先
 //   crit(lv)        [暴击概率, 暴击倍数]
 //   luck(lv)        [最少, 最多] 伤害浮动的范围，大家都是 0 到 9
@@ -27,10 +27,10 @@ export const COS = [
     bio: '开救护车出身，嗓门大，心软。',
     day: { name: '都得活着', say: '满编的部队挨一下不会直接没，至少剩 1 点。据点维修每天多回 1 点' },
     p1: { name: '急救包', star: 4, say: '全军耐久 +2' },
-    p2: { name: '全员归队', star: 7, say: '全军耐久 +3，燃料弹药补满，移动 +1' },
-    floor: u => u.hp > 90, fix: 1,
+    p2: { name: '全员归队', star: 6, say: '全军耐久 +3，燃料弹药补满，移动 +1' },
+    floor: u => u.hp > 90, fix: 1, heal: [0, 20, 30],
     move: (u, lv) => (lv === 2 ? 1 : 0),
-    cast(g, p, lv, act) { act.heal(p, lv === 2 ? 30 : 20); if (lv === 2) act.refill(p); },
+    cast(g, p, lv, act) { act.heal(p, this.heal[lv]); if (lv === 2) act.refill(p); },
     look: '二十七八岁女性，短马尾，救护车司机的橙红反光夹克，袖子卷到胳膊肘，腰上挂一圈绷带。一手叉腰一手指着你，像在骂人',
     lines: { open: '安全带系好，绷带带够，出发！', p1: '别动，这点伤三秒搞定。', p2: '谁准你们躺下的？都给我起来！', win: '点名！……一个不少。好，收工。', lose: '撤！人在就行，地盘下次再说。' },
   },
@@ -38,8 +38,8 @@ export const COS = [
     id: 'dash', name: '达什', en: 'Dash', from: '绯隼军团', icon: 'chevron', face: '',
     bio: '前拉力赛车手，作战计划只看第一页。',
     day: { name: '助跑', say: '地面近战部队离起步的地方每远 1 格，这一下攻击 +3。间接部队攻击 -10' },
-    p1: { name: '油门到底', star: 3, say: '地面近战移动 +1，每格加成翻倍' },
-    p2: { name: '一路平推', star: 6, say: '地面近战移动 +2，每格加成翻倍，打掉敌人后能再动一次' },
+    p1: { name: '油门到底', star: 4, say: '地面近战移动 +1，每格加成翻倍' },
+    p2: { name: '一路平推', star: 7, say: '地面近战移动 +2，每格加成翻倍，打掉敌人后能再动一次' },
     atk: x => (melee(x.u.k) ? (x.back ? 0 : x.run * (x.lv ? 6 : 3)) : x.u.k.indirect ? -10 : 0),
     move: (u, lv) => (melee(u) ? lv : 0),
     again: (u, lv) => lv === 2 && melee(u),
@@ -59,12 +59,12 @@ export const COS = [
   {
     id: 'heron', name: '赫伦', en: 'Heron', from: '苍鲸舰队', icon: 'wing', face: '',
     bio: '老飞行员，说话像机场广播，天塌下来也不改语速。',
-    day: { name: '哪儿都能起飞', say: '工厂也能造两种直升机。飞机攻击 +20、防御 +10，每天不自己耗油' },
+    day: { name: '哪儿都能起飞', say: '工厂也能造两种直升机。飞机攻击和防御各 +20，每天不自己耗油' },
     p1: { name: '低空掠过', star: 4, say: '飞机移动 +2，攻击再 +20' },
-    p2: { name: '再飞一圈', star: 7, say: '飞机移动 +1，攻击再 +10，已经动过的飞机全部能再动一次' },
+    p2: { name: '再飞一圈', star: 6, say: '飞机移动 +1，攻击再 +10，已经动过的飞机全部能再动一次' },
     helipad: true, noburn: u => u.kind === 'air',
     atk: x => (x.u.k.kind === 'air' ? [20, 40, 30][x.lv] : 0),
-    def: x => (x.u.k.kind === 'air' ? 10 : 0),
+    def: x => (x.u.k.kind === 'air' ? 20 : 0),
     move: (u, lv) => (u.kind === 'air' ? [0, 2, 1][lv] : 0),
     cast(g, p, lv, act) { if (lv === 2) act.ready(p, u => u.k.kind === 'air'); },
     look: '四十多岁男性，灰白鬓角，旧式飞行夹克配白围巾，单手扶着耳机。站得笔直，表情像在播报天气',
@@ -74,8 +74,8 @@ export const COS = [
     id: 'tide', name: '泰德', en: 'Tide', from: '苍鲸舰队', icon: 'wave', face: '',
     bio: '懒洋洋的老船长，钓鱼比打仗认真。',
     day: { name: '靠水吃水', say: '站在水里、沙滩上或者紧挨着水的部队，攻防 +10' },
-    p1: { name: '涨潮', star: 3, say: '哪儿都算靠水，加成变成 +15，船移动 +1' },
-    p2: { name: '大潮', star: 6, say: '哪儿都算靠水，加成变成 +20，敌人全军下回合移动 -2' },
+    p1: { name: '涨潮', star: 4, say: '哪儿都算靠水，加成变成 +15，船移动 +1' },
+    p2: { name: '大潮', star: 7, say: '哪儿都算靠水，加成变成 +20，敌人全军下回合移动 -2' },
     atk: x => (x.lv ? [0, 15, 20][x.lv] : x.wet ? 10 : 0),
     def: x => (x.lv ? [0, 15, 20][x.lv] : x.wet ? 10 : 0),
     move: (u, lv) => (lv === 1 && u.kind === 'sea' ? 1 : 0),
@@ -111,11 +111,11 @@ export const COS = [
   {
     id: 'reynard', name: '雷纳德', en: 'Reynard', from: '金狐商会', icon: 'coin', face: '',
     bio: '笑眯眯的商人，打仗也开发票。',
-    day: { name: '开发票', say: '打掉敌人的部队，按打掉的价钱收一成现金，反击打掉的也算' },
+    day: { name: '开发票', say: '打掉敌人的部队，按打掉的价钱收一成半现金，反击打掉的也算' },
     p1: { name: '当日达', star: 3, say: '这回合造出来的部队马上能动' },
     p2: { name: '清仓甩卖', star: 6, say: '造价打六折，造出来的部队马上能动' },
     price: lv => (lv === 2 ? 0.6 : 1), rush: lv => lv > 0,
-    cut: 0.1,
+    cut: 0.15,
     look: '三十出头男性，三件套西装外面套防弹背心，单片眼镜，手里转着一枚硬币。微笑，但眼睛没在笑',
     lines: { open: '开战之前，先签个字？', p1: '加急件，当天送达。', p2: '清仓！全场六折，买到就是赚到！', win: '发票寄到您府上了。', lose: '这笔算坏账，记一下。' },
   },
@@ -150,3 +150,4 @@ export const CO = Object.fromEntries(COS.map(c => [c.id, c]));
 export const STAR = 9000;      // 一颗星要攒多少“打掉的钱”：打掉敌人算一半，自己挨打算全额
 export const POWER_BONUS = 10; // 开招期间全军攻防加多少
 export const DEARER = 0.2;     // 每开一次招，下次贵两成
+export const DRIP = 0.5;       // 每天开始自动攒几颗星。两边头一周多半还没碰上，光靠挨打攒要等到第十天

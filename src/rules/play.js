@@ -10,6 +10,7 @@
 //   { do: 'quit' }             认输
 import { T, CAPTURE, SILO, TERRAIN } from '../data/terrain.js';
 import { U } from '../data/units.js';
+import { DRIP } from '../data/cos.js';
 import { ten, terrain, coOf, make, put, lift, powersReady, price1, starsNeeded, priceOf, menuAt, incomeOf, LIMIT, armyValue } from './game.js';
 import { sees } from './sight.js';
 import { moveOf, stepCost, canCarry, canJoin } from './move.js';
@@ -30,7 +31,9 @@ export function play(g, cmd) {
   g.tick++;
   return ev;
 }
-export function begin(g) { const ev = []; dawn(g, ev); g.tick++; return ev; }
+// 每天开头记一笔各家的兵值多少钱：[第几天, 红方, 蓝方, …]，出局的记 null。最后一笔是终局那一刻。结算时画曲线用
+const tally = g => { (g.log ??= []).push([g.day, ...g.players.map(p => (p.out ? null : armyValue(g, p.i)))]); };
+export function begin(g) { const ev = []; tally(g); dawn(g, ev); g.tick++; return ev; }
 
 const mine = (g, p, id) => { const u = g.by.get(id); if (!u || u.p !== p.i) no('这不是你的部队'); return u; };
 
@@ -203,7 +206,7 @@ function end(g, p, { swap }, ev) {
 function pass(g, ev) {
   for (let i = 0; i < g.players.length; i++) {
     g.turn++;
-    if (g.turn >= g.players.length) { g.turn = 0; g.day++; if (g.limit && g.day > g.limit) return score(g, ev); }
+    if (g.turn >= g.players.length) { g.turn = 0; g.day++; tally(g); if (g.limit && g.day > g.limit) return score(g, ev); }
     if (!g.players[g.turn].out) break;
   }
   dawn(g, ev);
@@ -211,6 +214,7 @@ function pass(g, ev) {
 function dawn(g, ev) {
   const p = g.players[g.turn], co = coOf(p), act = acts(g, ev);
   p.pow = 0; p.duo = 0; g.tick++;
+  if (g.day > 1) p.cos.forEach((s, i) => { s.charge = Math.min(price1(s) * starsNeeded(s, 2), s.charge + price1(s) * DRIP * (i === p.on ? 1 : 0.5)); });
   ev.push({ t: 'turn', p: p.i, day: g.day });
   for (const u of g.units) { if (u.p !== p.i) continue; u.hits = 0; u.done = u.moved = u.again = u.fresh = false; u.run = 0; u.load?.forEach(x => { x.done = false; x.fresh = false; }); }
   co.dawn?.(g, p, act);
@@ -238,6 +242,7 @@ function dawn(g, ev) {
 function check(g, ev) { for (const p of g.players) if (!p.out && p.had && !g.units.some(u => u.p === p.i)) fall(g, p, ev, null); }
 function fall(g, p, ev, by, why = by ? 'hq' : 'rout') {
   if (p.out) return;
+  if (new Set(g.players.filter(x => !x.out && x !== p).map(x => x.team)).size <= 1) tally(g);   // 赶在败方撤走之前记，不然最后一笔永远是零
   p.out = true; ev.push({ t: 'out', p: p.i, by: by?.i ?? null, why });
   for (const u of [...g.units]) if (u.p === p.i) remove(g, u, ev);
   for (let c = 0; c < g.geo.n; c++) if (g.own[c] === p.i) { if (g.t[c] === T.hq) change(g, c, T.city, ev); owner(g, c, by ? by.i : -1, ev); }
