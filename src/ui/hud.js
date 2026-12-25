@@ -31,7 +31,7 @@ export function plates() {
 // ── 右下按钮 ──
 export function buttons() {
   const g = S.g, box = $('cmds'); if (!g || S.demo) return box.replaceChildren();
-  const p = g.players[g.turn], mine = myTurn(), idle = mine && ['idle', 'peek'].includes(S.mode), left = mine ? g.units.filter(u => u.p === S.me && !u.done && !(u.c < 0)).length : 0, list = [];
+  const p = g.players[g.turn], mine = myTurn(), idle = mine && S.mode !== 'busy', left = mine ? g.units.filter(u => u.p === S.me && !u.done && !(u.c < 0)).length : 0, list = [];
   $('app').dataset.turn = mine ? 'me' : 'other'; paintArmy($('app'), S.watch ? g.turn : S.me);
   if (mine) {
     const ready = powersReady(p), c = CO[p.cos[p.on].id];

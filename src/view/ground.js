@@ -14,6 +14,7 @@ export const SHARED = { uBoard: { value: new T.Vector2(1, 1) }, uOver: { value: 
 const HEAD = `
 varying vec2 vB; uniform vec2 uBoard; uniform sampler2D uOver, uFog, uDecal, uShore; uniform float uTime, uGridA, uFogK; uniform vec3 uGrid, uFogC, uShallow, uDeep, uFoam;
 float kindAt(vec2 c) { if (c.x < 0. || c.y < 0. || c.x >= uBoard.x || c.y >= uBoard.y) return 0.; return floor(texture2D(uOver, (c + .5) / uBoard).r * 255. / 40. + .5); }
+float fireAt(vec2 c) { if (c.x < 0. || c.y < 0. || c.x >= uBoard.x || c.y >= uBoard.y) return 0.; return texture2D(uOver, (c + .5) / uBoard).b; }
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + vec2(1., 1.)), f.x), f.y); }
 `;
@@ -50,6 +51,12 @@ export function patch(mat, flags = {}) {
         if (f.y < w && kindAt(cl + vec2(0., -1.)) != a) b = 1.; if (f.y > 1. - w && kindAt(cl + vec2(0., 1.)) != a) b = 1.;
         float e = min(min(f.x, 1. - f.x), min(f.y, 1. - f.y)), k = a > 4.5 ? .3 - .14 * (1. - smoothstep(0., .05, e)) : mix(.56 - .24 * (1. - smoothstep(0., .05, e)), .97, b);
         diffuseColor.rgb = mix(diffuseColor.rgb, oc, k); glow += oc * k * .13;
+      }
+      if (fireAt(cl) > .5) {
+        float w = .075, b = 0., st = smoothstep(.3, .36, abs(fract((vB.x - vB.y) * 2.) - .5)); vec3 rc = vec3(.93, .08, .05);
+        if (f.x < w && fireAt(cl + vec2(-1., 0.)) < .5) b = 1.; if (f.x > 1. - w && fireAt(cl + vec2(1., 0.)) < .5) b = 1.;
+        if (f.y < w && fireAt(cl + vec2(0., -1.)) < .5) b = 1.; if (f.y > 1. - w && fireAt(cl + vec2(0., 1.)) < .5) b = 1.;
+        float k = max(b * .97, mix(.24, .66, st)); diffuseColor.rgb = mix(diffuseColor.rgb, rc, k); glow += rc * k * .13;
       }` : ''}`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += glow;');
   };
   mat.customProgramCacheKey = () => 'sand' + JSON.stringify(flags);

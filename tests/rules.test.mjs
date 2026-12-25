@@ -9,6 +9,7 @@ import { COS, CO, STAR } from '../src/data/cos.js';
 import { UNITS, U, MAIN, SIDE } from '../src/data/units.js';
 import { MAPS } from '../src/data/maps.js';
 import { TERRAIN, T } from '../src/data/terrain.js';
+import { LEVELS, LEVEL_NAME, think } from '../src/ai/brain.js';
 
 const FIELD = { id: 't', name: '试验场', seats: 2, rows: [
   'HF......~~~~',
@@ -187,4 +188,11 @@ test('兵力记录：每天一笔，终局再一笔，赶在败方撤走之前',
   const g = newGame({ map: MAPS[0], seats: [{ cos: ['dash'] }, { cos: ['bjorn'] }] }); begin(g); assert.deepEqual(g.log, [[1, 1000, 2000]]); flip(g); flip(g); assert.equal(g.log.length, 2); assert.equal(g.log[1][0], 2);
   play(g, { do: 'quit' }); assert.equal(g.over.team, 1); assert.deepEqual(g.log.at(-1), [2, 1000, 2000]);
   const four = newGame({ map: MAPS.find(m => m.fold === 'quad'), seats: Array(4).fill({ cos: ['dash'] }) }); begin(four); play(four, { do: 'quit' }); while (four.turn !== 0 && four.day === 1) flip(four); assert.equal(four.log.at(-1)[1], null);
+});
+
+test('对手四档：名字和系数一一对应，精锐夹在老兵和名将中间，先手胜率每档每种资金都测过', () => {
+  assert.deepEqual(Object.keys(LEVELS), Object.keys(LEVEL_NAME)); const { normal, elite, hard } = LEVELS;
+  for (const k of Object.keys(hard)) assert.ok(elite[k] >= Math.min(normal[k], hard[k]) - 1e-9 && elite[k] <= Math.max(normal[k], hard[k]) + 1e-9, k);
+  for (const m of MAPS.filter(x => x.odds)) for (const lv of ['normal', 'elite', 'hard']) for (const f of [0, 10000, 30000]) assert.equal(m.odds[lv]?.[f]?.length, 2, `${m.name} ${lv} ${f}`);
+  for (const lv of Object.keys(LEVELS)) { const g = newGame({ map: MAPS[0], seats: [{ cos: ['liv'], ai: lv }, { cos: ['dash'], ai: lv }], seed: 3 }); begin(g); for (let i = 0; i < 6; i++) { const t = g.turn; for (const c of think(g, lv)) play(g, c); assert.notEqual(g.turn, t, lv); } }
 });

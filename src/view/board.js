@@ -9,6 +9,8 @@ import { model, FLY, SPIN, FLOAT } from './models.js';
 import { Fx } from './fx.js';
 import { LOOKS } from './look.js';
 
+// 小牌子有多大跟镜头远近走，但始终贴在自己那格的角上，不然拉远了会盖到隔壁，看着像人家的
+const corner = (s, size, x, y) => { s.scale.set(size, size, 1); s.center.set(0.5 - x / size, 0.5 - y / size); };
 export const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = t => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
 const angle = (from, to) => { let d = (to - from) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -113,7 +115,7 @@ export class Board {
     for (const [name, geo] of Object.entries(model(u.k.id, army))) { const m = piece(geo, this.mats.live); parts[name] = m; body.add(m); }
     const spin = (SPIN[u.k.id] ?? []).map(([name, x, y, z, axis, v]) => { parts[name].position.set(x, y, z); return [parts[name], axis, v]; });
     const big = u.k.id === 'giant' ? 0.92 : u.k.foot ? 1.12 : 0.94; body.scale.setScalar(big); body.position.y = air ? FLY[u.k.id] : boat ? 0.02 : 0.012; root.add(body);
-    const hp = new T.Sprite(badge('9', 'hp')); hp.scale.set(0.46, 0.46, 1); hp.center.set(-0.12, 0.42); hp.renderOrder = 9; root.add(hp); const tag = new T.Sprite(badge('油', 'dark', '#f0b429')); tag.scale.set(0.3, 0.3, 1); tag.center.set(1.62, 0.5); tag.renderOrder = 9; root.add(tag);
+    const hp = new T.Sprite(badge('9', 'hp')); hp.renderOrder = 9; root.add(hp); const tag = new T.Sprite(badge('油', 'dark', '#f0b429')); tag.renderOrder = 9; root.add(tag);
     this.actors.add(root);
     return { id: u.id, k: u.k, p: u.p, big, wide: boat || u.k.id === 'heavy' || u.k.id === 'giant', root, body, base, parts, spin, air, boat, hp, tag, tags: [], cell: u.c, yaw: 0, shown: true, lift: body.position.y, bounce: 0 };
   }
@@ -178,7 +180,8 @@ export class Board {
 
   // ── 高亮 ──
   // 蓝 move 能走  浅红 reach 走过去能打到  红 hit 能打的敌人  黄 gold、绿 ok 选格子用  紫斜纹 danger 敌人下回合打得到
-  paint({ move = [], hit = [], gold = [], ok = [], reach = [], danger = [] } = {}) { const d = this.over.image.data; d.fill(0); for (const c of danger) d[c * 4 + 1] = 255; for (const [list, k] of [[reach, 5], [move, 1], [hit, 2], [gold, 3], [ok, 4]]) for (const c of list) d[c * 4] = k * 40; this.over.needsUpdate = true; }
+  // 红框红斜线 fire 远程部队站在那儿打得到的一圈，盖在别的颜色上面，不会被蓝格子吃掉
+  paint({ move = [], hit = [], gold = [], ok = [], reach = [], danger = [], fire = [] } = {}) { const d = this.over.image.data; d.fill(0); for (const c of danger) d[c * 4 + 1] = 255; for (const c of fire) d[c * 4 + 2] = 255; for (const [list, k] of [[reach, 5], [move, 1], [hit, 2], [gold, 3], [ok, 4]]) for (const c of list) d[c * 4] = k * 40; this.over.needsUpdate = true; }
   fogMap(map) { const d = this.fogT.image.data; for (let c = 0; c < this.w * this.h; c++) d[c * 4] = map ? map[c] * 255 : 255; this.fogT.needsUpdate = true; }
   makeCursor() { const g = new T.Group(), bar = new T.BoxGeometry(0.3, 0.035, 0.07), mat = new T.MeshBasicMaterial({ color: '#fff' }), ink = new T.MeshBasicMaterial({ color: '#17212b' }); for (let i = 0; i < 4; i++) { const a = new T.Group(); a.rotation.y = i * Math.PI / 2; for (const [m, s, y] of [[ink, 1.18, -0.004], [mat, 1, 0]]) { const p = new T.Mesh(bar, m), q = new T.Mesh(bar, m); p.position.set(0.36, y, 0.475); q.position.set(0.475, y, 0.36); q.rotation.y = Math.PI / 2; p.scale.set(s, 0.9, s * (s > 1 ? 1.5 : 1)); q.scale.copy(p.scale); a.add(p, q); } g.add(a); } g.visible = false; return g; }
   point(c, color = '#fff') { this.cursor.visible = c !== null && c >= 0; if (this.cursor.visible) { const p = this.spot(c, 0.07); if (TERRAIN[this.g.t[c]].id === 'mount') p.y += 0.12; p.y = Math.max(p.y, WATER + 0.06); this.cursor.position.copy(p); this.cursor.children.forEach(a => a.children.slice(2).forEach(m => m.material.color.set(color))); } }
@@ -275,7 +278,7 @@ export class Board {
     this.ground?.face(((Math.round(this.now.yaw / (Math.PI / 2)) % 4) + 4) % 4);
     const slot = Math.floor(this.time / 0.9), z = clamp(0.27 + this.now.dist * 0.0125, 0.34, 0.62);
     const grow = clamp(34 * this.now.dist * 2 * Math.tan(this.fov * Math.PI / 360) / (this.canvas.clientHeight || 1), 1, 1.3), ease1 = 1 - Math.exp(-dt * 9); if (Math.abs(grow - (this.grow ?? 0)) > 0.004) { this.grow = grow; this.dirty = true; }   // 拉远了部队画大一圈
-    for (const o of this.units.values()) { o.body.scale.setScalar(o.big * (o.wide ? 1 + (this.grow - 1) * 0.3 : this.grow)); if (!(o.hold > this.time)) { const d = angle(o.yaw, this.pose(o.p, o.k)); if (Math.abs(d) > 0.004) { o.yaw += still ? d : d * ease1; o.body.rotation.y = o.yaw; this.dirty = true; } } for (const [m, a, v] of o.spin) m.rotation[a] += v * dt; const t = o.tags.length ? o.tags[slot % o.tags.length] : null; o.tag.visible = !!t; if (t) { o.tag.material = badge(...t); o.tag.scale.set(z * 0.82, z * 0.82, 1); } if (o.hp.visible) o.hp.scale.set(z, z, 1); if (o.id === this.hot && !still) o.body.position.y = o.lift + Math.abs(Math.sin(this.time * 5.5)) * 0.07; else if (o.wasHot && o.id !== this.hot) o.body.position.y = o.lift; o.wasHot = o.id === this.hot; }
+    for (const o of this.units.values()) { o.body.scale.setScalar(o.big * (o.wide ? 1 + (this.grow - 1) * 0.3 : this.grow)); if (!(o.hold > this.time)) { const d = angle(o.yaw, this.pose(o.p, o.k)); if (Math.abs(d) > 0.004) { o.yaw += still ? d : d * ease1; o.body.rotation.y = o.yaw; this.dirty = true; } } for (const [m, a, v] of o.spin) m.rotation[a] += v * dt; const t = o.tags.length ? o.tags[slot % o.tags.length] : null; o.tag.visible = !!t; if (t) { o.tag.material = badge(...t); corner(o.tag, z * 0.82, -0.29, -0.1); } if (o.hp.visible) corner(o.hp, z, 0.27, -0.1); if (o.id === this.hot && !still) o.body.position.y = o.lift + Math.abs(Math.sin(this.time * 5.5)) * 0.07; else if (o.wasHot && o.id !== this.hot) o.body.position.y = o.lift; o.wasHot = o.id === this.hot; }
     if (this.cursor.visible) { const s = still ? 1 : 1 + Math.sin(this.time * 5) * 0.035; this.cursor.scale.set(s, 1, s); }
     if (!still && this.g && (this.flagT = (this.flagT ?? 0) + dt) > 0.05) { this.flagT = 0; for (const [key, m] of this.bases) if (key.endsWith('/flag')) { m.userData.list.forEach((c, i) => m.setMatrixAt(i, this.m4.makeRotationY(0.9 + Math.sin(this.time * 2.6 + c) * 0.16).setPosition(this.x(c) - 0.355, 0.8, this.z(c) - 0.36))); m.instanceMatrix.needsUpdate = true; } }
   }

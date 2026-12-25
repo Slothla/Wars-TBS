@@ -10,7 +10,7 @@ export const terrain = (g, c) => TERRAIN[g.t[c]];
 export const coOf = p => CO[p.cos[p.on].id];
 export const foes = (g, a, b) => g.players[a].team !== g.players[b].team;
 
-// setup: { map, seats: [{ cos: ['liv','dash'], ai: null | 'easy' | 'normal' | 'hard', team }], fog, income, funds, gift, seed, limit }
+// setup: { map, seats: [{ cos: ['liv','dash'], ai: null | 'easy' | 'normal' | 'elite' | 'hard', team }], fog, income, funds, gift, seed, limit }
 //   gift  后手开局那一两队兵送不送
 export function newGame({ map, seats, fog = false, income = 1000, funds = 0, gift = true, seed = 1, limit = 0 }) {
   const b = unfold(gift ? map : { ...map, extra: [] });

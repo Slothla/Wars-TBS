@@ -34,12 +34,15 @@ const GREEN = {
   foot: 0.55, more: 0.25, good: 1.7, bad: 0.75, same: 0.95, big: 0.9,
   t_inf: 0.55, t_at: 0.6, t_recon: 0.5, t_arty: 0.95, t_tank: 1.1, t_flak: 0.5, t_sam: 0.1, t_mlrs: 0.8, t_heavy: 1.05, t_giant: 1, t_heli: 1, t_jet: 0.25, t_bomber: 1, t_ghost: 0.75, t_cruiser: 0.45, t_sub: 0.6, t_ship: 0.85, t_carrier: 0.1,
 };
+const mix = (a, b, t) => Object.fromEntries(Object.keys(a).map(k => [k, a[k] + (b[k] - a[k]) * t]));
+const NORMAL = { ...GREEN, noise: 0.1, fear: 0.5, focus: 0.2, greed: 1, build: 0.75, patience: 0.4 };
 export const LEVELS = {
   easy: { ...GREEN, noise: 0.45, fear: 0.12, focus: 0, greed: 0.8, build: 0, patience: 0 },
-  normal: { ...GREEN, noise: 0.1, fear: 0.5, focus: 0.2, greed: 1, build: 0.75, patience: 0.4 },
+  normal: NORMAL,
+  elite: mix(NORMAL, BASE, 0.4),                       // 老兵和名将差得太远，中间掺一档。试过 0.4、0.5、0.6，0.4 离两头最匀
   hard: BASE,
 };
-export const LEVEL_NAME = { easy: '新兵', normal: '老兵', hard: '名将' };
+export const LEVEL_NAME = { easy: '新兵', normal: '老兵', elite: '精锐', hard: '名将' };
 
 // 从 goal 走到各格要花多少（不管路上有没有人）。哪里能走一局里不会变，算一次一直用
 const roads = new WeakMap();
