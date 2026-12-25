@@ -1,0 +1,34 @@
+// 鼠标、手指、键盘。
+//   电脑：左键点选，左键拖空地转视角，右键或中键拖平移，滚轮缩放，右键点一下是取消
+//   手机：单指拖平移，双指捏缩放、拧转向、一起上下推调俯仰
+import { S, opt, myTurn } from './state.js';
+import { tap, trail, back, end, nextUnit, place } from './play.js';
+import { card, hurry } from './hud.js';
+import { wake } from '../audio.js';
+import { $ } from './bits.js';
+
+export function listen(canvas) {
+  const pts = new Map(); let mode = null, moved = false, start = null, two = null, last = null; const b = () => S.board;
+  const oneFinger = e => (opt.drag === 'turn' ? 'turn' : opt.drag === 'pan' ? 'pan' : e.pointerType === 'mouse' ? 'turn' : 'pan');
+  const pair = () => { const [p, q] = [...pts.values()]; return { d: Math.hypot(p.x - q.x, p.y - q.y), a: Math.atan2(q.y - p.y, q.x - p.x), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
+  canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture?.(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { start = last = { x: e.clientX, y: e.clientY }; moved = false; mode = e.button === 2 || e.button === 1 ? 'pan' : oneFinger(e); start.button = e.button; } else if (pts.size === 2) { two = pair(); moved = true; } });
+  canvas.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') hover(e); return; } pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size >= 2 && two) { const n = pair(); b().zoom(two.d / Math.max(20, n.d), n.x, n.y); let da = n.a - two.a; if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2; b().goal.yaw += da; const dy = n.y - two.y, dx = n.x - two.x; if (Math.abs(n.d - two.d) < 6 && Math.abs(dy) > Math.abs(dx)) b().turn(0, dy * 1.1); else b().slide(dx, dy); two = n; return; }
+    if (!start) return; if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < (e.pointerType === 'mouse' ? 5 : 11)) return; if (!moved) { moved = true; last = { x: e.clientX, y: e.clientY }; canvas.classList.add('drag'); }
+    const dx = e.clientX - last.x, dy = e.clientY - last.y; last = { x: e.clientX, y: e.clientY }; mode === 'turn' ? b().turn(dx, dy) : b().slide(dx, dy);
+  });
+  const up = e => { if (!pts.delete(e.pointerId)) return; canvas.classList.remove('drag'); if (pts.size) { two = null; const [p] = pts.values(); last = { ...p }; return; } two = null; if (!moved && start && e.type === 'pointerup') { if (start.button === 2) { hurry(); if (myTurn() && S.mode !== 'idle' && S.mode !== 'busy') back(); } else if (S.demo) return; else if (S.duel.on) S.duel.end(); else tap(b().pick(e.clientX, e.clientY)); } start = null; };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('wheel', e => { e.preventDefault(); b().zoom(Math.exp(Math.sign(e.deltaY) * Math.min(80, Math.abs(e.deltaY)) * 0.0021), e.clientX, e.clientY); }, { passive: false });
+  let over = -1;
+  function hover(e) { if (!S.g || S.demo) return; const c = b().pick(e.clientX, e.clientY); if (c === over) return; over = c; if (c < 0) return; if (['idle', 'peek', 'picked', 'busy'].includes(S.mode)) { b().point(c); card(c); } if (S.mode === 'picked') trail(c); }
+  addEventListener('keydown', e => {
+    if (!S.g || S.demo || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; const k = e.key.toLowerCase(), g = S.g; if (!$('sheet').hidden) { if (k === 'escape') S.ui.close(); return; }
+    if (S.duel.on) { if (k === ' ' || k === 'enter' || k === 'escape') { e.preventDefault(); S.duel.end(); } return; }
+    const step = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] }[k];
+    if (step && !e.target.closest?.('#acts')) { e.preventDefault(); const y = b().now.yaw, q = ((Math.round(y / (Math.PI / 2)) % 4) + 4) % 4; let [dx, dy] = step; for (let i = 0; i < q; i++) [dx, dy] = [dy, -dx]; const at = S.at ?? 0, x = Math.max(0, Math.min(g.map.w - 1, at % g.map.w + dx)), z = Math.max(0, Math.min(g.map.h - 1, ((at / g.map.w) | 0) + dy)), c = z * g.map.w + x; b().point(c); card(c); trail(c); b().follow(c, 0.8); return; }
+    if (k === 'enter' || k === ' ') { if (e.target.closest?.('button')) return; e.preventDefault(); if (S.at >= 0) tap(S.at); } else if (k === 'escape') { if (myTurn() && !['idle', 'busy'].includes(S.mode)) back(); else S.ui.menu(); } else if (k === 'n' || k === 'tab') { e.preventDefault(); nextUnit(); } else if (k === 'e') end(false); else if (k === 'v') S.ui.danger(); else if (k === 'm') S.ui.menu(); else if (k === 'q') b().goal.yaw += Math.PI / 4; else if (k === 'r') b().goal.yaw -= Math.PI / 4; else if (k === 'h' || k === 'home') b().home();
+  });
+  addEventListener('resize', () => place());
+}

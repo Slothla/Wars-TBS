@@ -1,0 +1,108 @@
+// 标题、开局设置、各种弹窗、图鉴、结算。
+import { S, opt, keepOpt, save, readSave, dropSave, seen, team, human, learn, isNight } from './state.js';
+import { $, el, face, meter, money, paintArmy, minimap, shield, starSvg, crest } from './bits.js';
+import { refresh, plates, buttons, card, pads, say, banner } from './hud.js';
+import { settle } from './show.js';
+import { clear, next, order, end, nextUnit, danger, paint, place } from './play.js';
+import { ARMIES } from '../data/armies.js';
+import { COS, CO, POWER_BONUS } from '../data/cos.js';
+import { UNITS, U, MAIN, SIDE } from '../data/units.js';
+import { TERRAIN, WALK_NAME } from '../data/terrain.js';
+import { MAPS } from '../data/maps.js';
+import { DEMO } from '../data/demo.js';
+import { newGame, load, menuAt, priceOf, priceOf as cost, stars, starsNeeded, powersReady, incomeOf, holds, armyValue, ten } from '../rules/game.js';
+import { begin } from '../rules/play.js';
+import { LEVEL_NAME } from '../ai/brain.js';
+import { sound, audio, wake } from '../audio.js';
+
+// ── 弹窗 ──
+export function sheet(title, body, { foot = null, wide = false, close = true } = {}) {
+  const box = $('sheet'), back = document.activeElement; box.replaceChildren(el('div', { class: `panel${wide ? ' wide' : ''}`, role: 'dialog', 'aria-label': title }, el('header', {}, el('h2', {}, title), close ? el('button', { class: 'btn x', 'aria-label': '关闭', onclick: () => shut() }, '关闭') : null), el('div', { class: 'body' }, body), foot ? el('footer', {}, foot) : null)); box.hidden = false; box.onclick = e => { if (e.target === box && close) shut(); }; S.closer = () => { back?.focus?.({ preventScroll: true }); }; box.querySelector('.panel').tabIndex = -1; box.querySelector('.panel').focus({ preventScroll: true });
+}
+export function shut() { sound('back'); $('sheet').hidden = true; $('sheet').replaceChildren(); S.closer?.(); S.closer = null; }
+const seg = (list, now, pick, label) => el('div', { class: 'seg', role: 'group', 'aria-label': label }, list.map(([v, name]) => el('button', { 'aria-pressed': String(v === now), onclick: () => { sound('tap'); pick(v); } }, name)));
+
+// ── 标题 ──
+export function title() {
+  S.run++; $('sheet').hidden = true; $('end').hidden = true; $('app').dataset.screen = 'title'; clearUi(); const s = readSave();
+  $('title').replaceChildren(el('div', { class: 'poster' }, el('h1', {}, '沙盘战争'), el('p', {}, '同样的兵，不同的人。'), el('div', { class: 'keys' }, s ? el('button', { class: 'btn main', onclick: () => { wake(); resume(s); } }, '继续', el('small', {}, `${s.g.map.name}，第 ${s.g.day} 天`)) : null, el('button', { class: `btn${s ? '' : ' main'}`, onclick: () => { wake(); sound('pick'); setup(); } }, '开战'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); pedia(); } }, '图鉴'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); settings(); } }, '设置')))); $('title').hidden = false;
+  demo();
+}
+const clearUi = () => { for (const id of ['acts', 'odds', 'card', 'duel', 'banner', 'cutin']) $(id).hidden = true; $('pops').replaceChildren(); say(''); };
+function demo() { S.demo = true; S.watch = true; S.me = 0; S.known = []; S.fast = false; const g = load(structuredClone(DEMO)); g.players.forEach(p => { p.ai = 'normal'; }); enter(g); S.board.now.yaw = S.board.goal.yaw += 0.5; next(); }
+function enter(g) { S.g = g; S.known = []; S.board.skip = false; S.duel.on = false; S.board.mine = S.demo || S.watch ? -1 : g.own.findIndex((o, c) => o === S.me && TERRAIN[g.t[c]].id === 'hq'); S.board.setGame(g); learn(); pads(); S.board.fit(); S.board.home(true); settle(); refresh(); S.at = null; card(null); S.danger = false; clear(); if (S.demo) { S.board.goal.pitch = 0.74; S.board.goal.dist = S.board.base * 0.86; S.board.now = { ...S.board.goal }; } }
+function open(g, me) { S.demo = false; $('title').hidden = true; $('end').hidden = true; $('sheet').hidden = true; $('app').dataset.screen = 'play'; S.me = me; S.watch = !g.players.some(p => !p.ai); enter(g); if (innerWidth <= 820 && S.board.mine >= 0) S.board.close(S.board.mine); }
+export function resume(s = readSave()) { if (!s) return title(); S.run++; open(s.g, s.me); say('接着上次打'); if (S.g.over) return finish(); next(); }
+async function start(conf) {
+  S.run++; keep(conf); const map = MAPS.find(m => m.id === conf.map), g = newGame({ map, seats: conf.seats.slice(0, map.fold === 'quad' ? 4 : 2).map(s => ({ cos: conf.duo ? s.cos.slice(0, 2) : [s.cos[0]], ai: s.by === 'me' ? null : s.by })), fog: conf.fog, funds: conf.funds, seed: (Math.random() * 4294967296) >>> 0 });
+  const ev = begin(g); open(g, Math.max(0, g.players.findIndex(p => !p.ai))); save(); const me = g.players[S.me], c = CO[me.cos[0].id]; if (!S.watch) say(`${c.name}：${c.lines.open}`, 4200); await banner('第 1 天', `${ARMIES[g.turn].name} ${CO[g.players[g.turn].cos[0].id].name}`, g.turn); next();
+}
+const keep = conf => { opt.setup = structuredClone(conf); keepOpt(); };
+
+// ── 开局设置 ──
+const fresh = () => ({ map: 'first', fog: false, duo: false, funds: 0, seats: [{ by: 'me', cos: ['liv', 'dash'] }, { by: 'normal', cos: ['bjorn', 'mil'] }, { by: 'normal', cos: ['reynard', 'tag'] }, { by: 'normal', cos: ['heron', 'tide'] }] });
+export function setup() {
+  const conf = { ...fresh(), ...(opt.setup ?? {}) }; if (!MAPS.some(m => m.id === conf.map)) conf.map = 'first'; const draw = () => {
+    const map = MAPS.find(m => m.id === conf.map), n = map.fold === 'quad' ? 4 : 2, scroll = $('sheet').querySelector('.maps')?.scrollLeft ?? 0, top = $('sheet').querySelector('.body')?.scrollTop ?? 0;
+    const maps = el('div', { class: 'maps' }, MAPS.map(m => el('button', { class: 'map', 'aria-pressed': String(m === map), onclick: () => { sound('tap'); conf.map = m.id; draw(); } }, el('span', { class: 'pic' }, minimap(m, 6)), el('b', {}, m.name), el('small', {}, `${m.size}图，${m.time}`))));
+    const seat = (s, i) => paintArmy(el('div', { class: 'seat' }, el('b', { class: 'side' }, ARMIES[i].name), el('div', { class: 'cos' }, s.cos.slice(0, conf.duo ? 2 : 1).map((id, k) => el('button', { class: 'cob', onclick: () => pickCo(id, i, v => { const o = s.cos.indexOf(v); if (o >= 0 && o !== k) s.cos[o] = s.cos[k]; s.cos[k] = v; draw(); }, draw) }, face(id, i), el('span', {}, el('b', {}, CO[id].name), el('small', {}, CO[id].day.name))))), seg([['me', '你'], ['easy', '新兵'], ['normal', '老兵'], ['hard', '名将']], s.by, v => { s.by = v; draw(); }, `${ARMIES[i].name}由谁操作`)), i);
+    sheet('开战', [el('div', { class: 'pick' }, maps, el('p', { class: 'say' }, map.say)), el('div', { class: 'seats' }, conf.seats.slice(0, n).map(seat)), el('div', { class: 'rules' }, el('div', {}, el('span', {}, '战雾'), seg([[false, '关'], [true, '开']], conf.fog, v => { conf.fog = v; draw(); }, '战雾'), el('small', {}, '看不见的地方要派人去看')), el('div', {}, el('span', {}, '双指挥官'), seg([[false, '关'], [true, '开']], conf.duo, v => { conf.duo = v; draw(); }, '双指挥官'), el('small', {}, '每回合能换人，两人都攒满可以合击')), el('div', {}, el('span', {}, '开局资金'), seg([[0, '0'], [10000, '1 万'], [30000, '3 万']], conf.funds, v => { conf.funds = v; draw(); }, '开局资金'), el('small', {}, '嫌前几天太慢就多给点')))], { wide: true, foot: el('button', { class: 'btn main go', onclick: () => { sound('pick'); start(conf); } }, '开战') });
+    $('sheet').querySelector('.maps').scrollLeft = scroll; $('sheet').querySelector('.body').scrollTop = top;
+  }; draw(); $('sheet').querySelector('.map[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+const bio = (c, p) => paintArmy(el('div', { class: 'bio' }, face(c.id, p, 'huge'), el('div', {}, el('h3', {}, c.name, el('small', {}, c.en)), el('p', {}, `${c.from}。${c.bio}`)), el('dl', {}, el('dt', {}, c.day.name), el('dd', {}, c.day.say), el('dt', {}, el('span', { html: starSvg(1) + c.p1.star }), c.p1.name), el('dd', {}, c.p1.say), el('dt', {}, el('span', { html: starSvg(1) + c.p2.star }), c.p2.name), el('dd', {}, c.p2.say))), p);
+function pickCo(now, p, done, cancel) {
+  let at = now; const draw = () => sheet('选指挥官', el('div', { class: 'copick' }, paintArmy(el('div', { class: 'grid' }, COS.map(c => el('button', { 'aria-pressed': String(c.id === at), onclick: () => { sound('tap'); at = c.id; draw(); } }, face(c.id, p), el('b', {}, c.name)))), p), bio(CO[at], p)), { wide: true, close: false, foot: [el('button', { class: 'btn', onclick: cancel }, '返回'), paintArmy(el('button', { class: 'btn main', onclick: () => { sound('pick'); done(at); } }, `就${CO[at].name}了`), p)] }); draw();
+}
+
+// ── 战场上的弹窗 ──
+export function officer(p) { sound('tap'); sheet(`${ARMIES[p.i].name}${p.out ? '（出局）' : ''}`, [p.cos.map((s, i) => [p.cos.length > 1 ? el('p', { class: 'tagline' }, i === p.on ? '正在指挥' : '在后面待命，能量按一半攒') : null, el('div', { class: 'mt' }, meter(s), el('small', {}, `${stars(s).toFixed(1)} / ${starsNeeded(s, 2)} 星${s.uses ? `，开过 ${s.uses} 次招，越开越贵` : ''}`)), bio(CO[s.id], p.i)]), el('p', { class: 'say' }, `开招期间全军攻防另外 +${POWER_BONUS}，持续到自己下个回合开始。`)]); }
+export function make(c) {
+  const g = S.g, p = g.players[S.me], list = menuAt(g, c); let at = null; const draw = () => { const top = $('sheet').querySelector('.makes')?.scrollTop ?? 0;
+    sheet(`${TERRAIN[g.t[c]].name}　¥${money(p.funds)}`, [el('div', { class: 'makes' }, list.map(k => { const price = priceOf(g, p, k), ok = price <= p.funds; return el('button', { class: `mk${ok ? '' : ' poor'}`, 'aria-pressed': String(k === at), onclick: () => { if (k === at && ok) return build(k); sound('tap'); at = k; draw(); } }, el('img', { src: S.board.snap(k.id, S.me), alt: '' }), el('b', {}, k.name), el('span', {}, `¥${money(price)}`)); })), at ? el('div', { class: 'spec' }, el('p', {}, at.say), facts(at)) : el('p', { class: 'say' }, '点一下看说明，再点一下就造。')], { foot: at ? el('button', { class: 'btn main', disabled: priceOf(g, p, at) > p.funds, onclick: () => build(at) }, priceOf(g, p, at) > p.funds ? '钱不够' : `造${at.name}`) : null }); $('sheet').querySelector('.makes').scrollTop = top; };
+  const build = k => { $('sheet').hidden = true; order({ do: 'make', at: c, kind: k.id }); }; draw();
+}
+const facts = k => el('dl', { class: 'facts' }, [['移动', `${k.move}（${WALK_NAME[k.walk]}）`], ['视野', k.see], ['射程', k.range ? (k.range[0] === k.range[1] ? '贴脸' : `${k.range[0]} 到 ${k.range[1]}`) : '不能打'], ['燃料', k.fuel + (k.burn ? `，每天耗 ${k.burn}` : '')], ['主武器', k.main ? `${k.main} ${k.ammo} 发` : '没有'], ['副武器', k.side ?? '没有'], ['擅长', k.good], ['怕', k.bad]].map(([a, b]) => [el('dt', {}, a), el('dd', {}, String(b))]));
+const hitOf = (a, b) => Math.max(MAIN[a.i][b.i], SIDE[a.i][b.i]);
+export function unit(id, u = null) {
+  const k = U[id], p = u?.p ?? 0; sound('tap'); const bar = (o, v) => el('li', {}, el('img', { src: S.board.snap(o.id, p === 0 ? 1 : 0), alt: '' }), el('span', {}, o.name), el('i', { style: `--v:${Math.min(100, v)}%` }), el('b', {}, v ? `${v}%` : '无')), out = UNITS.map(o => [o, hitOf(k, o)]).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]), into = UNITS.map(o => [o, hitOf(o, k)]).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]);
+  sheet(k.name, [el('div', { class: 'hero' }, el('img', { src: S.board.snap(id, p), alt: '' }), el('div', {}, el('p', {}, k.say), el('p', { class: 'price' }, `¥${money(k.cost)}`))), facts(k), el('div', { class: 'two' }, out.length ? el('section', {}, el('h3', {}, '它打别人'), el('ul', { class: 'bars' }, out.map(x => bar(...x)))) : null, el('section', {}, el('h3', {}, '别人打它'), el('ul', { class: 'bars foe' }, into.map(x => bar(...x))))), el('p', { class: 'say' }, '满耐久打满耐久，不算地形和指挥官。')], { wide: true });
+}
+export function menu() {
+  sound('tap'); const g = S.g, row = (name, note, run, cls = '') => el('button', { class: 'btn row ' + cls, onclick: run }, name, note ? el('small', {}, note) : null);
+  sheet('菜单', el('div', { class: 'list' }, row('战况', '兵力、收入、据点对比', report), row('图鉴', '兵种、伤害表、地形、指挥官、操作', () => pedia()), row('设置', '动画、速度、声音、明暗', settings), row('回正视角', '快捷键 H', () => { S.board.home(); shut(); }), row('回标题', '自动存好，下次接着打', () => { shut(); title(); }), S.watch ? null : row('认输', '', () => sheet('真的认输？', el('p', {}, '这局就算输了，存档也会清掉。'), { foot: [el('button', { class: 'btn', onclick: menu }, '再想想'), el('button', { class: 'btn main', onclick: () => { $('sheet').hidden = true; if (S.g.turn === S.me && S.mode !== 'busy') order({ do: 'quit' }); else say('等轮到你再认输'); } }, '认输')] }))));
+}
+function report() { const g = S.g, show = p => !g.fog || S.watch || p.team === team(); sheet(`${g.map.name}，第 ${g.day} 天`, el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['', '据点', '每天收入', '部队', '兵力', '打掉', '损失'].map(x => el('th', {}, x)))), el('tbody', {}, g.players.map(p => paintArmy(el('tr', { class: p.out ? 'out' : '' }, el('th', {}, `${ARMIES[p.i].name} ${CO[p.cos[p.on].id].name}`), (show(p) ? [holds(g, p.i), money(incomeOf(g, p.i)), g.units.filter(u => u.p === p.i).length, money(armyValue(g, p.i))] : ['？', '？', '？', '？']).map(x => el('td', {}, x)), el('td', {}, money(p.stat.kill)), el('td', {}, money(p.stat.lost))), p.i)))))); }
+export function settings() {
+  const row = (name, ctl, note) => el('div', {}, el('span', {}, name), ctl, note ? el('small', {}, note) : null), set = (k, v) => { opt[k] = v; keepOpt(); audio.on = opt.sound; audio.volume = opt.volume; if (k === 'night') S.applyNight(); settings(); if (k === 'sound' || k === 'volume') sound('flag'); };
+  sheet('设置', el('div', { class: 'rules' }, row('交战动画', seg([['all', '全看'], ['mine', '只看我的'], ['off', '不看']], opt.duel, v => set('duel', v), '交战动画'), '播的时候点一下就跳过'), row('动画速度', seg([[1, '1 倍'], [1.6, '1.6 倍'], [2.5, '2.5 倍']], opt.speed, v => set('speed', v), '动画速度')), row('声音', seg([[false, '关'], [true, '开']], opt.sound, v => set('sound', v), '声音')), row('音量', seg([[0.2, '小'], [0.5, '中'], [0.9, '大']], opt.volume, v => set('volume', v), '音量')), row('明暗', seg([[null, '跟系统'], [false, '白天'], [true, '夜晚']], opt.night, v => set('night', v), '明暗')), row('拖动', seg([['auto', '自动'], ['pan', '平移'], ['turn', '转视角']], opt.drag, v => set('drag', v), '拖动'), '自动：手机单指平移、双指转，电脑左键转、右键平移')), {});
+}
+
+// ── 图鉴 ──
+const HELP = [
+  ['怎么玩', ['点自己的部队，蓝色是能走的格子，浅红是走过去能打到的范围。', '点一个蓝格子出菜单；直接点红格子里的敌人，会自动挑个好位置，给你看预测。', '点空工厂造兵。步兵和火箭兵能占据点，满耐久两回合拿下一座。', '点敌人看它的活动范围，右下角“威胁”一次看全部。']],
+  ['跟高战一样的', ['同一套地形星、反击、补给、合流、战雾和指挥官能量。', '间接部队动了就不能打，挨打不还手。', '占掉司令部，或者把对方打光，就赢了。']],
+  ['火纹玩家要注意', ['部队没有名字也不会升级，死了再造，别心疼。', '耐久越低打得越轻，先手开火特别占便宜。', '兵种全阵营一样，差别只在指挥官。']],
+  ['电脑操作', ['左键点选，拖空地转视角，右键拖平移，滚轮缩放，右键点一下取消。', '方向键移光标，回车确认，Esc 取消，N 下一队，V 威胁范围，E 结束回合，Q、R 转视角，H 回正。']],
+  ['手机操作', ['单指拖平移，双指捏缩放、拧转向、一起上下推调俯仰。']],
+];
+export function pedia(tab = 'unit') {
+  const tabs = [['unit', '兵种'], ['hit', '伤害表'], ['land', '地形'], ['co', '指挥官'], ['help', '上手']], bodies = {
+    unit: () => el('div', { class: 'makes big' }, UNITS.map(k => el('button', { class: 'mk', onclick: () => unit(k.id) }, el('img', { src: S.board.snap(k.id, 0), alt: '' }), el('b', {}, k.name), el('span', {}, `¥${money(k.cost)}`)))),
+    hit: () => [el('p', { class: 'say' }, '竖着找谁打，横着找打谁。满耐久对满耐久，能打掉百分之几。'), el('div', { class: 'scroll hits' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, ''), UNITS.map(k => el('th', { title: k.name }, el('img', { src: S.board.snap(k.id, 1), alt: k.name }))))), el('tbody', {}, UNITS.filter(k => k.range).map(a => el('tr', {}, el('th', {}, a.short), UNITS.map(b => { const v = hitOf(a, b); return el('td', { class: v >= 75 ? 'h3' : v >= 45 ? 'h2' : v > 5 ? 'h1' : 'h0' }, v || ''); })))))) ],
+    land: () => el('div', { class: 'lands' }, TERRAIN.filter(t => t.id !== 'husk').map(t => el('div', {}, el('b', {}, t.name), shield(t.star), el('span', {}, t.say), el('small', {}, ['foot', 'boots', 'tire', 'tread', 'ship'].filter(w => t.cost[w]).map(w => `${WALK_NAME[w]} ${t.cost[w]}`).join('，') || '只有飞机能过')))),
+    co: () => COS.map((c, i) => bio(c, ['绯隼军团', '苍鲸舰队', '森熊重工', '金狐商会'].indexOf(c.from))),
+    help: () => HELP.map(([h, list]) => el('section', { class: 'help' }, el('h3', {}, h), list.map(x => el('p', {}, x)))),
+  };
+  sheet('图鉴', [el('div', { class: 'tabs' }, tabs.map(([id, name]) => el('button', { 'aria-pressed': String(id === tab), onclick: () => { sound('tap'); pedia(id); } }, name))), bodies[tab]()], { wide: true });
+}
+
+// ── 结算、换人幕布 ──
+export function finish() {
+  const g = S.g; S.run++; if (S.demo) { setTimeout(() => { if (S.demo) demo(); }, 2600); return; } dropSave(); clear('busy'); refresh(); $('cmds').replaceChildren();
+  const win = g.players.find(p => p.team === g.over.team), won = !S.watch && g.over.team === team(), solo = g.players.filter(p => !p.ai).length === 1, c = CO[(solo && !won ? g.players[S.me] : win).cos[(solo && !won ? g.players[S.me] : win).on].id], who = solo && !won ? S.me : win.i; sound(won || !solo ? 'win' : 'lose');
+  $('end').replaceChildren(paintArmy(el('div', { class: 'panel done' }, el('div', { class: 'winner' }, face(c.id, who, 'huge'), el('div', {}, el('h2', {}, S.watch || !solo ? `${ARMIES[win.i].name}赢了` : won ? '赢了' : '输了'), el('p', {}, `“${won || S.watch || !solo ? c.lines.win : c.lines.lose}”`))), el('p', { class: 'say' }, `${g.map.name}，第 ${g.day} 天，${{ hq: '司令部易主', rout: '一方部队打光', time: '时间到' }[g.over.why]}`), el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['', '造了', '打掉', '损失', '占了'].map(x => el('th', {}, x)))), el('tbody', {}, g.players.map(p => paintArmy(el('tr', {}, el('th', {}, ARMIES[p.i].name), [p.stat.made, money(p.stat.kill), money(p.stat.lost), p.stat.took].map(x => el('td', {}, x))), p.i))))), el('div', { class: 'row' }, el('button', { class: 'btn main', onclick: () => { $('end').hidden = true; start(opt.setup); } }, '同样设置再来'), el('button', { class: 'btn', onclick: () => { $('end').hidden = true; setup(); } }, '换个打法'), el('button', { class: 'btn', onclick: title }, '回标题'))), who)); $('end').hidden = false;
+}
+export const curtain = p => new Promise(done => { const n = paintArmy($('curtain'), p.i); n.replaceChildren(el('div', {}, el('b', {}, `轮到${ARMIES[p.i].name}`), el('p', {}, '把设备交给对方，好了再点。'), el('button', { class: 'btn main', onclick: () => { n.hidden = true; done(); } }, '我是' + ARMIES[p.i].name))); n.hidden = false; });
+
+S.ui = { officer, unit, make, menu, end, next: nextUnit, finish, curtain, close: shut, cast: lv => { sound('tap'); order({ do: 'power', lv }); }, danger: () => { S.danger = !S.danger; sound('tap'); if (S.mode === 'picked') paint(S.paint); else if (S.mode === 'idle') paint(); buttons(); } };

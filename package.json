@@ -1,0 +1,20 @@
+{
+  "name": "wars-tbs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "沙盘战争：3D 方格回合制战棋，兵种全员公平，差别只在指挥官",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "arena": "node tools/arena.mjs",
+    "docs": "node tools/docs.mjs",
+    "build": "node tools/build.mjs",
+    "demo": "node tools/demo.mjs",
+    "tune": "node tools/tune.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "subset-font": "^2.10.0",
+    "fontverter": "^2.0.0"
+  }
+}

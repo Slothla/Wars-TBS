@@ -1,0 +1,75 @@
+// 局面。所有规则都只读写这一个对象，不碰画面、不看真实时间、不用 Math.random。
+import { TERRAIN, T } from '../data/terrain.js';
+import { UNITS, U } from '../data/units.js';
+import { CO, STAR, DEARER } from '../data/cos.js';
+import { geo } from './board.js';
+import { unfold } from './maps.js';
+
+export const ten = hp => Math.ceil(hp / 10);       // 100 点血显示成 10 点耐久
+export const terrain = (g, c) => TERRAIN[g.t[c]];
+export const coOf = p => CO[p.cos[p.on].id];
+export const foes = (g, a, b) => g.players[a].team !== g.players[b].team;
+
+// setup: { map, seats: [{ cos: ['liv','dash'], ai: null | 'easy' | 'normal' | 'hard', team }], fog, income, funds, seed, limit }
+export function newGame({ map, seats, fog = false, income = 1000, funds = 0, seed = 1, limit = 0 }) {
+  const b = unfold(map);
+  const g = {
+    v: 1, map: { id: b.id, name: b.name, w: b.w, h: b.h }, t: b.t, own: b.own, cap: Array(b.t.length).fill(0),
+    units: [], next: 1, day: 1, turn: 0, fog, income, limit, rng: seed | 0, over: null,
+    players: seats.slice(0, b.seats).map((s, i) => ({
+      i, team: s.team ?? i, ai: s.ai ?? null, funds, on: 0, pow: 0, duo: 0, slow: 0, out: false, had: false,
+      cos: s.cos.map(id => ({ id, charge: 0, uses: 0 })), stat: { kill: 0, lost: 0, made: 0, took: 0 }, mem: null,
+    })),
+  };
+  if (g.players.length < b.seats) throw Error(`这张图要 ${b.seats} 个人`);
+  wire(g);
+  for (const [p, kind, c] of b.units) if (g.players[p]) put(g, make(g, kind, p, c));
+  return g;
+}
+
+// 不存档的那部分：格子上站着谁、棋盘几何、靠不靠水
+export function wire(g) {
+  const G = geo(g.map.w, g.map.h), hide = (k, v) => Object.defineProperty(g, k, { value: v, writable: true, enumerable: false, configurable: true });
+  hide('geo', G); hide('grid', Array(G.n).fill(null)); hide('by', new Map()); hide('tick', 0); hide('eyes', new Map()); hide('radar', null);
+  hide('wet', g.t.map((k, c) => !!TERRAIN[k].wet || G.nb[c].some(n => TERRAIN[g.t[n]].wet)));
+  for (const u of g.units) { g.grid[u.c] = u; g.by.set(u.id, u); }
+  return g;
+}
+export function make(g, kind, p, c) {
+  const k = U[kind];
+  return { id: g.next++, k, p, c, hp: 100, fuel: k.fuel, ammo: k.ammo, done: false, moved: false, hide: false, hits: 0, again: false, load: k.carry ? [] : null };
+}
+export function put(g, u) { g.units.push(u); g.grid[u.c] = u; g.by.set(u.id, u); g.players[u.p].had = true; g.tick++; }
+export function lift(g, u) { const i = g.units.indexOf(u); if (i >= 0) g.units.splice(i, 1); if (g.grid[u.c] === u) g.grid[u.c] = null; g.by.delete(u.id); g.tick++; }
+
+// 存档：兵种换成名字，别的照抄
+const packUnit = u => ({ ...u, k: u.k.id, load: u.load?.map(packUnit) ?? null });
+const openUnit = u => ({ ...u, k: U[u.k], load: u.load?.map(openUnit) ?? null });
+export const dump = g => ({ ...g, units: g.units.map(packUnit) });
+export function load(d) { const g = structuredClone(d); g.units = g.units.map(openUnit); return wire(g); }
+export const clone = g => load(dump(g));
+
+// 指挥官能量
+export const starsNeeded = (slot, lv) => (lv === 2 ? CO[slot.id].p2.star : CO[slot.id].p1.star);
+export const price1 = slot => STAR * Math.min(3, 1 + DEARER * slot.uses);
+export const stars = slot => slot.charge / price1(slot);          // 现在攒了几颗星
+export function powersReady(p) {
+  if (p.pow || p.out) return [];
+  const s = p.cos[p.on], out = [];
+  if (stars(s) >= starsNeeded(s, 1)) out.push(1);
+  if (stars(s) >= starsNeeded(s, 2)) out.push(2);
+  if (p.cos.length > 1 && p.cos.every(x => stars(x) >= starsNeeded(x, 2))) out.push(3);
+  return out;
+}
+
+export const priceOf = (g, p, k) => Math.round(k.cost * (coOf(p).price?.(p.pow) ?? 1) / 100) * 100;
+export function menuAt(g, c) {
+  const p = g.players[g.turn], make = terrain(g, c).make;
+  if (!make || g.own[c] !== p.i || g.grid[c]) return [];
+  return UNITS.filter(k => k.kind === make || (make === 'land' && coOf(p).helipad && k.walk === 'air' && ['lift', 'heli'].includes(k.id)));
+}
+export const LIMIT = 50;
+export const armyValue = (g, p) => g.units.reduce((n, u) => n + (u.p === p ? worth(u) : 0), 0);
+export const worth = u => u.k.cost * ten(u.hp) / 10 + (u.load?.reduce((n, x) => n + worth(x), 0) ?? 0);
+export const holds = (g, p, id) => g.own.reduce((n, o, c) => n + (o === p && (!id || g.t[c] === T[id]) ? 1 : 0), 0);
+export const incomeOf = (g, p) => g.own.reduce((n, o, c) => n + (o === p && terrain(g, c).pay ? g.income : 0), 0);

@@ -1,0 +1,21 @@
+// 界面这一层共用的东西：当前这局、谁在看、设置、存档。
+import { dump, load } from '../rules/game.js';
+import { view, sees } from '../rules/sight.js';
+
+export const S = { g: null, board: null, duel: null, me: 0, watch: false, mode: 'title', sel: null, run: 0, danger: false, known: [], fast: false };
+const KEY = 'wars-tbs', store = { get(k) { try { return JSON.parse(localStorage.getItem(`${KEY}/${k}`)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(`${KEY}/${k}`) : localStorage.setItem(`${KEY}/${k}`, JSON.stringify(v)); } catch { /* 浏览器不让存就算了，这局照样能玩 */ } } };
+
+export const opt = { duel: 'all', speed: 1, sound: true, volume: 0.5, night: null, drag: 'auto', setup: null, ...store.get('opt') };
+export const keepOpt = () => store.set('opt', opt);
+export const isNight = () => opt.night ?? matchMedia('(prefers-color-scheme: dark)').matches;
+export const save = () => { if (S.g && !S.demo && !S.g.over) store.set('save', { g: dump(S.g), me: S.me, at: Date.now() }); };
+export const dropSave = () => store.set('save', null);
+export function readSave() { const s = store.get('save'); if (!s?.g?.units || s.g.v !== 1) return null; try { return { g: load(s.g), me: s.me, at: s.at }; } catch { return null; } }
+
+export const team = () => S.g.players[S.me].team;
+export const seen = u => S.watch || sees(S.g, team(), u);
+export const eyes = () => (S.watch || !S.g.fog ? null : view(S.g, team()));
+export const human = p => !p.ai && !p.out;
+export const myTurn = () => S.g && !S.g.over && !S.demo && S.g.turn === S.me && human(S.g.players[S.me]);
+// 战雾里只记得据点上次看见时归谁
+export function learn() { const v = eyes(), g = S.g; for (let c = 0; c < g.own.length; c++) if (!v || v[c]) S.known[c] = g.own[c]; S.known.length = g.own.length; }

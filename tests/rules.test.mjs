@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { newGame, dump, load, clone, ten, stars, powersReady, priceOf, menuAt, make, put, holds, incomeOf } from '../src/rules/game.js';
+import { play, begin, dropSpots } from '../src/rules/play.js';
+import { reach, pathTo, stopAt, moveOf } from '../src/rules/move.js';
+import { forecast, expect, hurt, canHit, farthest, inRange } from '../src/rules/fight.js';
+import { view, sees } from '../src/rules/sight.js';
+import { COS, STAR } from '../src/data/cos.js';
+import { UNITS, U, MAIN, SIDE } from '../src/data/units.js';
+import { TERRAIN, T } from '../src/data/terrain.js';
+
+const FIELD = { id: 't', name: '试验场', seats: 2, rows: [
+  'HF......~~~~',
+  '--..T...~~~~',
+  '-C.TMT..s~~~',
+  '-...T...ss~~',
+  '-A.....rr...',
+  'P.......r.C.',
+  '~s......r.FH'], own: [[1, 0, 0], [1, 1, 0], [1, 1, 4], [1, 0, 5], [2, 11, 6], [2, 10, 6]] };
+const start = (a = 'liv', b = 'liv', o = {}) => { const g = newGame({ map: FIELD, seats: [{ cos: [].concat(a) }, { cos: [].concat(b) }], seed: 7, ...o }); return g; };
+const at = (g, x, y) => y * g.map.w + x;
+const add = (g, kind, p, x, y, more = {}) => { const u = make(g, kind, p, at(g, x, y)); Object.assign(u, more); put(g, u); return u; };
+// 双方各留一个角落里的步兵，免得“全灭就输”提前结束
+const calm = g => { add(g, 'inf', 0, 0, 1); add(g, 'inf', 1, 11, 5); begin(g); return g; };
+const go = (g, u, x, y, then, more = {}) => { const r = reach(g, u), path = pathTo(r, at(g, x, y)); assert.ok(path, '走不到'); return play(g, { do: 'go', u: u.id, path, then, ...more }); };
+const flip = g => { play(g, { do: 'end' }); };
+
+test('伤害表：同类互殴都是 55，间接部队和运输部队没有近战武器', () => {
+  for (const id of ['tank', 'heavy', 'giant', 'flak', 'jet', 'ghost', 'sub', 'ship']) assert.equal(MAIN[U[id].i][U[id].i], 55, id);
+  const thin = ['recon', 'apc', 'arty', 'sam', 'mlrs'].map(id => U[id].i); for (const u of UNITS) for (const t of [MAIN, SIDE]) assert.equal(new Set(thin.map(i => t[u.i][i])).size, 1, `${u.name}打五种轻装车应该一样`);
+  assert.equal(SIDE[U.inf.i][U.inf.i], 55); assert.equal(SIDE[U.at.i][U.at.i], 55); assert.equal(SIDE[U.heli.i][U.heli.i], 55);
+  for (const u of UNITS) if (!u.range) assert.ok([...MAIN[u.i], ...SIDE[u.i]].every(x => !x), u.name);
+  for (const u of UNITS) for (const x of [...MAIN[u.i], ...SIDE[u.i]]) assert.ok(x === 1 || x % 5 === 0, u.name);
+});
+
+test('移动：地形花费、轮胎怕草地、坦克上不了山、不能穿过敌人、能穿过自己人', () => {
+  const g = calm(start()), t = add(g, 'tank', 0, 2, 3), r = reach(g, t);
+  assert.equal(r.cost[at(g, 4, 2)], -1, '坦克上山了');
+  assert.equal(r.cost[at(g, 3, 2)], 2 + 1, '进森林要 2 点');
+  const recon = add(g, 'recon', 0, 2, 0); assert.equal(reach(g, recon).cost[at(g, 3, 0)], 2);
+  add(g, 'tank', 1, 3, 3); assert.equal(reach(g, t).cost[at(g, 3, 3)], -1);
+  add(g, 'inf', 0, 2, 4); assert.equal(stopAt(g, t, at(g, 2, 4)), null); assert.ok(reach(g, t).cost[at(g, 2, 5)] > 0);
+  t.fuel = 1; assert.ok(reach(g, t).list.every(c => g.geo.dist(c, t.c) <= 1));
+});
+
+test('打架：地形星减伤，血少打得轻，间接部队不挨还手', () => {
+  const g = calm(start('lucky', 'dash')), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 2, 5), plain = hurt(g, a, b, a.c, b.c);
+  assert.equal(plain, Math.floor(55 * 0.9)); assert.ok(hurt(g, a, b, a.c, at(g, 3, 2)) < plain);
+  assert.equal(hurt(g, a, b, a.c, b.c, { hpA: 50 }), Math.floor(55 * 0.5 * 0.9));
+  const art = add(g, 'arty', 0, 4, 5); assert.equal(forecast(g, art, b).back, null); assert.equal(expect(g, art, b).take, 0);
+  assert.ok(!inRange(g, art, at(g, 3, 5), b.c));
+  const f = forecast(g, a, b); assert.ok(f.hit[0] <= f.hit[1] && f.back[0] <= f.back[1]);
+});
+
+test('打架：真打的结果落在预测范围里', () => {
+  for (let s = 0; s < 60; s++) {
+    const g = calm(start('mil', 'bjorn', { seed: s })), a = add(g, 'tank', 0, 2, 4), b = add(g, 'heavy', 1, 3, 5, { hp: 73 }), at2 = at(g, 2, 5);
+    const f = forecast(g, a, b, at2), ev = go(g, a, 2, 5, 'hit', { at: b.id }).find(e => e.t === 'fight');
+    assert.ok(ev.rounds[0].dmg >= f.hit[0] && ev.rounds[0].dmg <= f.hit[1], `${ev.rounds[0].dmg} 不在 ${f.hit}`);
+    if (ev.rounds[1]) assert.ok(ev.rounds[1].dmg >= f.back[0] && ev.rounds[1].dmg <= f.back[1], `${ev.rounds[1].dmg} 不在 ${f.back}`);
+  }
+});
+
+test('弹药：主武器打空了换机枪，没机枪就打不了', () => {
+  const g = calm(start()), t = add(g, 'tank', 0, 2, 4, { ammo: 0 }), foe = add(g, 'recon', 1, 2, 5), art = add(g, 'arty', 0, 4, 5, { ammo: 0 });
+  assert.equal(forecast(g, t, foe).way, 'side'); assert.ok(!canHit(art, foe));
+});
+
+test('占领：两个满血步兵回合拿下，走开就清零，占了司令部直接赢', () => {
+  const g = calm(start()), i = add(g, 'inf', 0, 1, 2);
+  go(g, i, 1, 2, 'grab'); assert.equal(g.cap[at(g, 1, 2)], 10); assert.equal(g.own[at(g, 1, 2)], -1);
+  flip(g); flip(g); go(g, i, 1, 2, 'grab'); assert.equal(g.own[at(g, 1, 2)], 0);
+  const j = add(g, 'inf', 0, 10, 5, { hp: 100 }); go(g, j, 10, 5, 'grab'); flip(g); flip(g); go(g, j, 9, 5); assert.equal(g.cap[at(g, 10, 5)], 0);
+  const boss = add(g, 'inf', 0, 11, 6); g.cap[at(g, 11, 6)] = 12; const ev = go(g, boss, 11, 6, 'grab');
+  assert.ok(ev.some(e => e.t === 'over')); assert.equal(g.over.team, 0); assert.equal(g.over.why, 'hq'); assert.throws(() => play(g, { do: 'end' }));
+});
+
+test('运输：上车、下车、登陆舰只能靠岸卸货、车炸了人也没了', () => {
+  const g = calm(start()), i = add(g, 'inf', 0, 2, 3), car = add(g, 'apc', 0, 3, 3);
+  go(g, i, 3, 3, 'load'); assert.equal(car.load.length, 1); assert.equal(g.by.get(i.id), undefined);
+  go(g, car, 6, 3, 'drop', { drops: [[0, at(g, 7, 3)]] }); assert.equal(g.grid[at(g, 7, 3)], i); assert.ok(i.done && car.done);
+  const boat = add(g, 'barge', 0, 9, 1), tank = make(g, 'tank', 0, -1); boat.load.push(tank);
+  assert.equal(dropSpots(g, boat, boat.c, tank).length, 0); assert.ok(!dropSpots(g, boat, at(g, 8, 3), tank).includes(at(g, 7, 3)), '那格有自己人');
+  assert.ok(dropSpots(g, boat, at(g, 8, 2), tank).includes(at(g, 7, 2)));
+});
+
+test('合流：血加起来，多的折成钱', () => {
+  const g = calm(start()), a = add(g, 'tank', 0, 2, 4, { hp: 70 }), b = add(g, 'tank', 0, 2, 5, { hp: 60 }), was = g.players[0].funds;
+  go(g, a, 2, 5, 'join'); assert.equal(b.hp, 100); assert.equal(g.players[0].funds - was, 3 * 700); assert.ok(b.done);
+});
+
+test('维修补给：城市修地面、机场修飞机，要花钱；飞机没油会掉', () => {
+  const g = calm(start('dash')), t = add(g, 'tank', 0, 1, 2, { hp: 45, ammo: 1 }), h = add(g, 'heli', 0, 1, 4, { hp: 50, fuel: 1 }), lost = add(g, 'heli', 0, 5, 5, { fuel: 2 });
+  g.own[at(g, 1, 2)] = 0; flip(g); const was = g.players[0].funds; flip(g);
+  assert.equal(ten(t.hp), 7); assert.equal(t.ammo, 9); assert.equal(ten(h.hp), 7); assert.equal(h.fuel, 99); assert.equal(g.by.get(lost.id), undefined);
+  assert.equal(g.players[0].funds, was + incomeOf(g, 0) - 2 * 700 - 2 * 900);
+});
+
+test('战雾：看不见的敌人不挡路线预览，撞上就停；森林要贴脸才看得见', () => {
+  const g = calm(start('liv', 'liv', { fog: true })), t = add(g, 'tank', 0, 0, 3), foe = add(g, 'inf', 1, 3, 2);
+  g.tick++; assert.ok(!sees(g, 0, foe)); add(g, 'inf', 0, 2, 2); g.tick++; assert.ok(sees(g, 0, foe));
+  const g2 = calm(start('liv', 'liv', { fog: true })), a = add(g2, 'apc', 0, 0, 4), b = add(g2, 'inf', 1, 4, 5); g2.tick++;
+  assert.ok(!sees(g2, 0, b)); const ev = play(g2, { do: 'go', u: a.id, path: [[0, 4], [0, 3], [1, 3], [2, 3], [2, 4], [2, 5], [3, 5]].map(p => at(g2, ...p)) }); assert.ok(!ev[0].trap);
+  flip(g2); flip(g2); const c = add(g2, 'inf', 1, 3, 3); g2.tick++; assert.ok(!sees(g2, 0, c)); assert.ok(reach(g2, a).cost[c.c] > 0);
+  const ev2 = play(g2, { do: 'go', u: a.id, path: [at(g2, 3, 5), at(g2, 3, 4), at(g2, 3, 3), at(g2, 2, 3)] }); assert.ok(ev2[0].trap); assert.equal(a.c, at(g2, 3, 4)); assert.ok(a.done);
+});
+
+test('战雾：打的是下命令时看得见的敌人；命令不成立就一步都不动', () => {
+  const g = calm(start('liv', 'liv', { fog: true })), t = add(g, 'tank', 0, 5, 3), foe = add(g, 'at', 1, 4, 3); g.tick++; assert.equal(g.t[foe.c], T.wood); assert.ok(sees(g, 0, foe));
+  const h = calm(start('mil', 'liv', { fog: true })), a = add(h, 'arty', 0, 5, 3), b = add(h, 'inf', 1, 4, 3); h.players[0].pow = 2; h.tick++; go(h, a, 6, 3, 'hit', { at: b.id }); assert.ok(b.hp < 100, '走开之后看不见了也该打得着');
+  const was = JSON.stringify(dump(g)); assert.throws(() => go(g, t, 5, 4, 'hit', { at: 12345 })); assert.throws(() => go(g, t, 6, 4, 'hit', { at: foe.id })); assert.throws(() => go(g, t, 5, 4, 'grab')); assert.throws(() => go(g, t, 5, 4, 'launch', { at: 0 })); assert.equal(JSON.stringify(dump(g)), was);
+});
+
+test('潜艇：潜下去只有巡洋舰和潜艇打得着，贴脸才看得见', () => {
+  const g = calm(start()), s = add(g, 'sub', 1, 10, 1), c = add(g, 'cruiser', 0, 8, 1), b = add(g, 'bomber', 0, 10, 3); s.hide = true; g.tick++;
+  assert.ok(!sees(g, 0, s)); assert.ok(!canHit(b, s)); assert.ok(canHit(c, s)); go(g, c, 9, 1); assert.ok(sees(g, 0, s));
+});
+
+test('导弹井：炸半径两格，不会炸死，用完就空', () => {
+  const g = calm(start()); g.t[at(g, 3, 0)] = T.silo; const i = add(g, 'inf', 0, 3, 0), foe = add(g, 'heavy', 1, 6, 4), weak = add(g, 'inf', 1, 6, 5, { hp: 20 });
+  play(g, { do: 'go', u: i.id, then: 'launch', at: at(g, 6, 4) }); assert.equal(foe.hp, 70); assert.equal(weak.hp, 1); assert.equal(g.t[at(g, 3, 0)], T.husk);
+});
+
+test('能量：挨打攒得比打人快，开招扣能量，越开越贵', () => {
+  const g = calm(start('dash', 'dash')), a = add(g, 'heavy', 0, 2, 4), b = add(g, 'heavy', 1, 2, 5); play(g, { do: 'go', u: a.id, then: 'hit', at: b.id });
+  const [x, y] = g.players.map(p => p.cos[0].charge); assert.ok(y > x && x > 0); g.players[0].cos[0].charge = STAR * 6;
+  assert.deepEqual(powersReady(g.players[0]), [1, 2]); play(g, { do: 'power', lv: 2 }); assert.equal(stars(g.players[0].cos[0]), 0); assert.equal(g.players[0].cos[0].uses, 1); assert.deepEqual(powersReady(g.players[0]), []);
+  const t = add(g, 'tank', 0, 5, 5); assert.equal(moveOf(g, t), 8); flip(g); assert.equal(g.players[0].pow, 2); flip(g); assert.equal(g.players[0].pow, 0);
+});
+
+test('双指挥官：换手、合击打两轮、开招当回合不能换', () => {
+  const g = calm(start(['dash', 'liv'], ['mil', 'tide'])), p = g.players[0], t = add(g, 'tank', 0, 2, 4);
+  play(g, { do: 'end', swap: true }); assert.equal(p.on, 1); flip(g);
+  p.cos.forEach(s => { s.charge = STAR * 7; }); assert.ok(powersReady(p).includes(3)); play(g, { do: 'power', lv: 3 }); assert.equal(p.on, 1);
+  go(g, t, 3, 4); assert.ok(t.done); play(g, { do: 'end' }); assert.equal(g.turn, 0); assert.equal(p.on, 0); assert.ok(!t.done); assert.equal(p.pow, 2);
+  play(g, { do: 'end' }); assert.equal(g.turn, 1);
+  g.players[1].cos[0].charge = STAR * 9; play(g, { do: 'power', lv: 1 }); assert.throws(() => play(g, { do: 'end', swap: true }));
+});
+
+test('指挥官：每个人的能力都真的生效', () => {
+  const duel = (id, lv, prep = () => {}) => { const g = calm(start(id, 'dash')); g.players[0].pow = lv; prep(g); return g; };
+  { const g = duel('liv', 0), a = add(g, 'giant', 1, 2, 5), b = add(g, 'inf', 0, 2, 4); assert.equal(hurt(g, a, b, a.c, b.c), 99); b.hp = 50; assert.equal(hurt(g, a, b, a.c, b.c), 50); }
+  { const g = calm(start('dash')), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 6, 4); assert.ok(hurt(g, a, b, at(g, 5, 4), b.c, { run: 3 }) > hurt(g, a, b, at(g, 5, 4), b.c)); }
+  { const g = duel('heron', 0); assert.ok(menuAt(g, at(g, 1, 0)).some(k => k.id === 'heli')); const g2 = duel('mil', 0); assert.ok(!menuAt(g2, at(g2, 1, 0)).some(k => k.id === 'heli')); }
+  { const g = duel('tide', 0), a = add(g, 'tank', 0, 7, 5), b = add(g, 'tank', 1, 6, 5), wet = hurt(g, a, b, a.c, b.c); assert.ok(wet > hurt(g, a, b, at(g, 5, 5), b.c)); }
+  { const g = duel('bjorn', 0), a = add(g, 'tank', 1, 2, 5), b = add(g, 'tank', 0, 2, 4), still = hurt(g, a, b, a.c, b.c); b.moved = true; assert.ok(hurt(g, a, b, a.c, b.c) > still); g.players[0].pow = 2; assert.ok(forecast(g, a, b).first); }
+  { const g = duel('mil', 0), a = add(g, 'arty', 0, 2, 3), b = add(g, 'tank', 1, 2, 5), far = hurt(g, a, b, a.c, b.c); add(g, 'inf', 0, 3, 5); assert.ok(hurt(g, a, b, a.c, b.c) > far); g.players[0].pow = 1; assert.equal(farthest(g, a), 4); g.players[0].pow = 2; go(g, a, 2, 4); }
+  { const g = duel('reynard', 0); g.players[0].funds = 20000; flip(g); flip(g); assert.equal(g.players[0].funds, 20000 + 2000 + incomeOf(g, 0)); g.players[0].pow = 2; assert.equal(priceOf(g, g.players[0], U.tank), 4200); play(g, { do: 'make', at: at(g, 1, 0), kind: 'tank' }); assert.ok(!g.grid[at(g, 1, 0)].done); }
+  { const g = duel('tag', 0), i = add(g, 'inf', 0, 1, 2, { hp: 30 }); play(g, { do: 'go', u: i.id, then: 'grab' }); assert.equal(g.cap[at(g, 1, 2)], 10); const g2 = duel('tag', 2), j = add(g2, 'inf', 0, 1, 2, { hp: 30 }); play(g2, { do: 'go', u: j.id, then: 'grab' }); assert.equal(g2.own[at(g2, 1, 2)], 0); }
+  { const g = duel('echo', 0), a = add(g, 'tank', 0, 2, 4), b = add(g, 'heavy', 1, 2, 5), one = hurt(g, a, b, a.c, b.c); b.hits = 2; assert.ok(hurt(g, a, b, a.c, b.c) > one); g.players[0].pow = 2; assert.equal(forecast(g, a, b).back, null); }
+  { const g = duel('dash', 2), a = add(g, 'tank', 0, 2, 4), b = add(g, 'inf', 1, 2, 5, { hp: 10 }), c = add(g, 'inf', 1, 3, 4, { hp: 10 }); play(g, { do: 'go', u: a.id, then: 'hit', at: b.id }); assert.ok(!a.done); play(g, { do: 'go', u: a.id, then: 'hit', at: c.id }); assert.ok(a.done, '只能再动一次'); }
+  { const g = duel('heron', 0), h = add(g, 'heli', 0, 5, 5, { done: true }), t = add(g, 'tank', 0, 4, 5, { done: true }); g.players[0].cos[0].charge = STAR * 7; play(g, { do: 'power', lv: 2 }); assert.ok(!h.done && t.done); }
+  { const g = duel('tide', 0), t = add(g, 'tank', 1, 6, 4); g.players[0].cos[0].charge = STAR * 6; play(g, { do: 'power', lv: 2 }); flip(g); assert.equal(moveOf(g, t), 4); flip(g); assert.equal(moveOf(g, t), 6); }
+});
+
+test('存档：存下来再读，接着打一模一样', () => {
+  const g = calm(start(['lucky', 'echo'], 'tag', { seed: 99, fog: true })), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 2, 5), h = clone(g);
+  for (const x of [g, h]) { play(x, { do: 'go', u: a.id, then: 'hit', at: b.id }); play(x, { do: 'end' }); play(x, { do: 'end' }); }
+  assert.deepEqual(dump(g), dump(h)); assert.deepEqual(dump(load(JSON.parse(JSON.stringify(dump(g))))), dump(g));
+});
+
+test('全灭判负；油耗、造兵上限、非法命令都拦得住', () => {
+  const g = calm(start()); assert.throws(() => play(g, { do: 'make', at: at(g, 1, 0), kind: 'giant' })); assert.throws(() => play(g, { do: 'go', u: 999 })); assert.throws(() => play(g, { do: 'power', lv: 1 }));
+  const foe = g.units.find(u => u.p === 1), t = add(g, 'giant', 0, 11, 4); foe.hp = 5; const ev = play(g, { do: 'go', u: t.id, then: 'hit', at: foe.id }); assert.ok(ev.some(e => e.t === 'over' && e.why === 'rout'));
+});
+
+test('指挥官资料齐全', () => {
+  for (const c of COS) { for (const k of ['id', 'name', 'en', 'from', 'icon', 'bio', 'look']) assert.ok(c[k], `${c.id} 缺 ${k}`); for (const k of ['open', 'p1', 'p2', 'win', 'lose']) assert.ok(c.lines[k]); assert.ok(c.p1.star < c.p2.star); }
+  assert.equal(new Set(COS.map(c => c.icon)).size, COS.length); assert.ok(TERRAIN.every(t => t.name && t.say));
+});

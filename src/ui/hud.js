@@ -1,0 +1,65 @@
+// 战场上的界面：两边的指挥官牌、天数、信息卡、按钮、横幅、飘字。
+import { S, opt, seen, myTurn, team } from './state.js';
+import { $, el, face, meter, money, paintArmy, shield, starSvg } from './bits.js';
+import { ARMIES } from '../data/armies.js';
+import { CO, COS } from '../data/cos.js';
+import { TERRAIN, CAPTURE, T } from '../data/terrain.js';
+import { terrain, ten, powersReady, incomeOf, holds, stars, starsNeeded } from '../rules/game.js';
+import { moveOf } from '../rules/move.js';
+
+export const say = (text, ms = 1900) => { const n = $('toast'); n.textContent = text; n.hidden = !text; clearTimeout(say.t); if (text && ms) say.t = setTimeout(() => { n.hidden = true; }, ms); };
+
+// ── 指挥官牌 ──
+export function plates() {
+  const g = S.g, box = $('plates'); if (!g) return box.replaceChildren();
+  const first = S.watch ? 0 : S.me, order = g.players.map((_, i) => g.players[(first + i) % g.players.length]);
+  box.dataset.n = order.length;
+  box.replaceChildren(...order.map((p, i) => {
+    const slot = p.cos[p.on], other = p.cos[1 - p.on], ready = powersReady(p), hide = g.fog && !S.watch && p.team !== team();
+    const n = paintArmy(el('button', { class: `plate${g.turn === p.i ? ' now' : ''}${p.out ? ' out' : ''}${ready.length ? ' ready' : ''}${p.pow ? ' hot' : ''}${i ? ' right' : ''}`, 'aria-label': `${ARMIES[p.i].name}${CO[slot.id].name}，看能力`, onclick: () => S.ui.officer(p) },
+      face(slot.id, p.i, 'big'), el('span', { class: 'who' }, el('b', {}, CO[slot.id].name, p.pow ? el('em', {}, p.pow === 2 ? CO[slot.id].p2.name : CO[slot.id].p1.name) : null), el('span', { class: 'cash' }, p.out ? '出局' : hide ? '资金不明' : `¥${money(p.funds)}`), meter(slot)),
+      other ? el('span', { class: 'mate' }, face(other.id, p.i, 'small'), el('i', { style: `--f:${Math.min(1, stars(other) / starsNeeded(other, 2))}` })) : null), p.i);
+    return n;
+  }));
+  $('day').textContent = `第 ${g.day} 天`;
+}
+
+// ── 右下按钮 ──
+export function buttons() {
+  const g = S.g, box = $('cmds'); if (!g || S.demo) return box.replaceChildren();
+  const p = g.players[g.turn], mine = myTurn(), idle = mine && ['idle', 'peek'].includes(S.mode), left = mine ? g.units.filter(u => u.p === S.me && !u.done && !(u.c < 0)).length : 0, list = [];
+  $('app').dataset.turn = mine ? 'me' : 'other'; paintArmy($('app'), S.watch ? g.turn : S.me);
+  if (mine) {
+    const ready = powersReady(p), c = CO[p.cos[p.on].id];
+    for (const lv of ready) list.push(el('button', { class: `btn cast lv${lv}`, disabled: !idle, onclick: () => S.ui.cast(lv) }, el('span', { class: 'ico', html: starSvg(1) }), lv === 1 ? c.p1.name : lv === 2 ? c.p2.name : '合击'));
+    list.push(el('button', { class: `btn tog${S.danger ? ' on' : ''}`, 'aria-pressed': String(S.danger), title: '敌人下回合打得到哪里（V）', onclick: S.ui.danger }, '威胁'), el('button', { class: 'btn', disabled: !idle || !left, title: '跳到下一队没动的（N）', onclick: S.ui.next }, '下一队', el('small', {}, left)));
+  } else if (!g.over) list.push(el('button', { class: `btn tog${S.fast ? ' on' : ''}`, onclick: () => { S.fast = !S.fast; S.board.skip = S.fast; S.duel.end?.(); buttons(); } }, S.fast ? '跳过中' : '跳过对方回合'));
+  list.push(el('button', { class: 'btn', title: '菜单（M）', onclick: S.ui.menu }, '菜单'));
+  if (mine) { if (p.cos.length > 1 && !p.pow) list.push(el('button', { class: 'btn', disabled: !idle, onclick: () => S.ui.end(true) }, `换${CO[p.cos[1 - p.on].id].name}并结束`)); list.push(el('button', { class: 'btn go', disabled: !idle, title: '结束回合（E）', onclick: () => S.ui.end(false) }, S.sure ? `还有 ${left} 队没动，确定？` : p.duo === 1 ? '换手再来一轮' : '结束回合')); }
+  box.replaceChildren(...list);
+}
+
+// ── 左下信息卡 ──
+export function card(c) {
+  const g = S.g, box = $('card'); S.at = c; if (!g || c === null || c === undefined || c < 0) { box.hidden = true; return; }
+  const t = terrain(g, c), u = g.grid[c] && seen(g.grid[c]) ? g.grid[c] : null, own = S.known[c], where = `${String.fromCharCode(65 + c % g.map.w)}${((c / g.map.w) | 0) + 1}`, parts = [];
+  if (u) {
+    const a = ARMIES[u.p], low = u.fuel <= u.k.fuel * 0.25;
+    parts.push(paintArmy(el('button', { class: 'uc', onclick: () => S.ui.unit(u.k.id, u) }, el('img', { src: S.board.snap(u.k.id, u.p), alt: '' }), el('span', {}, el('b', {}, u.k.name), el('span', { class: 'nums' }, el('span', {}, '耐久 ', el('strong', {}, ten(u.hp))), el('span', {}, '移动 ', el('strong', {}, moveOf(g, u))), el('span', { class: low ? 'low' : '' }, '油 ', el('strong', {}, u.fuel)), u.k.ammo ? el('span', { class: u.ammo <= u.k.ammo * 0.25 ? 'low' : '' }, '弹 ', el('strong', {}, u.ammo)) : null), u.load?.length ? el('span', { class: 'nums' }, `车上：${u.load.map(x => x.k.name).join('、')}`) : null)), u.p));
+  }
+  parts.push(el('div', { class: 'tc' }, el('b', {}, t.name), el('span', { class: 'at' }, where), shield(t.star), el('span', { class: 'note' }, g.cap[c] ? `占领进度 ${g.cap[c]} / ${CAPTURE}` : t.hold ? (own >= 0 ? `归${ARMIES[own].name}，${t.say}` : `没人占，${t.say}`) : t.say)));
+  box.replaceChildren(...parts); box.hidden = false;
+}
+
+// ── 飘字、横幅、开招特写 ──
+export function pop(c, text, kind = '') { if (S.fast) return; const at = S.board.screen(c), box = $('pops'); if (box.childElementCount > 14) return; const n = el('b', { class: kind }, text); n.style.left = `${at[0]}px`; n.style.top = `${at[1]}px`; box.append(n); setTimeout(() => n.remove(), 1000); }
+const rest = ms => new Promise(r => setTimeout(r, S.fast ? 0 : ms));
+let breakNow = null; export const hurry = () => { breakNow?.(); };
+const hold = ms => (S.fast ? Promise.resolve() : Promise.race([rest(ms), new Promise(r => { breakNow = r; })]));
+export async function banner(big, small, p) { if (S.fast) return; const n = paintArmy($('banner'), p); n.replaceChildren(el('b', {}, big), small ? el('span', {}, small) : ''); n.hidden = false; n.classList.remove('run'); void n.offsetWidth; n.classList.add('run'); await hold(1050); n.hidden = true; }
+export async function cutin(e) {
+  const c = CO[e.co], power = e.lv === 2 ? c.p2 : c.p1; if (S.fast) return; const n = paintArmy($('cutin'), e.p);
+  n.replaceChildren(el('div', { class: 'band' }, face(e.co, e.p, 'huge'), el('div', {}, el('span', { class: 'line' }, `“${e.lv === 2 ? c.lines.p2 : c.lines.p1}”`), el('b', {}, power.name), el('span', { class: 'eff' }, power.say)))); n.hidden = false; n.classList.remove('run'); void n.offsetWidth; n.classList.add('run'); await hold(2300); n.hidden = true;
+}
+export function pads() { const b = S.board; if (!b) return; const top = $('top').getBoundingClientRect(), bottom = $('foot').getBoundingClientRect(), wide = innerWidth > 820; b.pad = { l: 0, r: 0, t: Math.round(top.height + 4), b: S.demo ? 0 : wide ? 34 : Math.round(bottom.height) }; if (S.demo) b.pad = wide ? { l: Math.round(innerWidth * 0.46), r: 0, t: 0, b: 0 } : { l: 0, r: 0, t: 0, b: Math.round(($('title').firstElementChild?.offsetHeight ?? 0) * 0.94) }; }
+export function refresh() { plates(); buttons(); }
