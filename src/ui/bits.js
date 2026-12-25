@@ -31,7 +31,7 @@ export const crest = id => `<svg viewBox="0 0 48 48" aria-hidden="true">${CREST[
 export function face(id, p = 0, cls = '') { const c = CO[id], n = paintArmy(el('span', { class: 'face ' + cls }), p); if (c.face) n.append(el('img', { src: c.face, alt: c.name })); else n.innerHTML = crest(id); return n; }
 
 const STAR_PATH = 'M12 1.500l3.200 6.900 7.500.9-5.500 5.200 1.400 7.400L12 18.200l-6.600 3.700 1.400-7.400L1.300 9.300l7.500-.9z';
-export const starSvg = (fill = 1, cls = '') => `<svg class="star ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${STAR_PATH}" class="hole"/><path d="${STAR_PATH}" class="full" style="clip-path:inset(0 ${Math.round((1 - fill) * 100)}% 0 0)"/></svg>`;
+export const starSvg = (fill = 1, cls = '') => `<svg class="star ${cls}${fill > 0 && fill < 1 ? ' part' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${STAR_PATH}" class="hole"/><path d="${STAR_PATH}" class="full" style="clip-path:inset(0 ${Math.round((1 - fill) * 100)}% 0 0)"/></svg>`;
 export function meter(slot) { const have = stars(slot), a = starsNeeded(slot, 1), b = starsNeeded(slot, 2); return el('span', { class: 'meter', role: 'img', 'aria-label': `能量 ${have.toFixed(1)} 颗星，小招 ${a}，大招 ${b}`, html: Array.from({ length: b }, (_, i) => starSvg(Math.max(0, Math.min(1, have - i)), i < a ? '' : 'big')).join('') }); }
 export const shield = n => el('span', { class: 'def', 'aria-label': `防御 ${n} 星`, html: n ? Array(n).fill(starSvg(1)).join('') : '<i>没有掩护</i>' });
 

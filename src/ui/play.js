@@ -76,6 +76,7 @@ export function tap(c) {
   if (S.mode === 'peek') clear();
   if (u) return peek(u);
   if (!u && menuAt(g, c).length) { sound('tap'); card(c); return S.ui.make(c); }
+  if (!u && g.own[c] === S.me && g.used?.includes(c)) say('这儿今天造过了，明天再来', 2200);
   sound('tap'); card(c);
 }
 
@@ -145,7 +146,7 @@ export async function next() {
   if (human(p)) {
     const eye = S.eye; S.eye = null; if (eye && eye.hand === S.board.hand && eye.me === p.i) { const { yaw, pitch, dist, x, z } = eye; Object.assign(S.board.goal, { yaw, pitch, dist, x, z }); }   // 镜头跟着敌人跑了一圈，送回你刚才看的地方。中途自己拖过就不动
     if (S.me !== p.i) { const many = g.players.filter(human).length > 1; if (many && g.fog && !S.demo) await S.ui.curtain(p); S.me = p.i; S.known = S.knownBy[p.i]; card(null); S.board.point(null); settle(); }
-    if (S.g !== g || S.run !== run) return; clear(); refresh(); save(); return;
+    if (S.g !== g || S.run !== run) return; clear(); refresh(); save(); const ready = powersReady(p); if (ready.length) { S.told = ready.join(); sound('ready'); } return;
   }
   S.eye ??= { ...S.board.goal, hand: S.board.hand, me: S.me }; S.mode = 'busy'; clear('busy'); refresh(); const brain = think(g, p.ai); let first = true;
   while (S.g === g && S.run === run) {

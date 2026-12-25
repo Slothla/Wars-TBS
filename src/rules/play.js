@@ -170,7 +170,7 @@ function build(g, p, { at, kind }, ev) {
   const cost = priceOf(g, p, k); if (p.funds < cost) no('钱不够');
   if (g.units.filter(u => u.p === p.i).length >= LIMIT) no(`最多 ${LIMIT} 队`);
   p.funds -= cost; p.stat.made++;
-  const u = make(g, kind, p.i, at); u.done = !coOf(p).rush?.(p.pow); u.fresh = true; put(g, u);
+  (g.used ??= []).push(at); const u = make(g, kind, p.i, at); u.done = !coOf(p).rush?.(p.pow); u.fresh = true; put(g, u);
   ev.push({ t: 'make', u: u.id, c: at, cost });
 }
 
@@ -213,7 +213,7 @@ function pass(g, ev) {
 }
 function dawn(g, ev) {
   const p = g.players[g.turn], co = coOf(p), act = acts(g, ev);
-  p.pow = 0; p.duo = 0; g.tick++;
+  p.pow = 0; p.duo = 0; g.used = []; g.tick++;
   if (g.day > 1) p.cos.forEach((s, i) => { s.charge = Math.min(price1(s) * starsNeeded(s, 2), s.charge + price1(s) * DRIP * (i === p.on ? 1 : 0.5)); });
   ev.push({ t: 'turn', p: p.i, day: g.day });
   for (const u of g.units) { if (u.p !== p.i) continue; u.hits = 0; u.done = u.moved = u.again = u.fresh = false; u.run = 0; u.load?.forEach(x => { x.done = false; x.fresh = false; }); }

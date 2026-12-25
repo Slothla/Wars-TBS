@@ -36,6 +36,8 @@ export function buttons() {
   if (mine) {
     const ready = powersReady(p), c = CO[p.cos[p.on].id];
     for (const lv of ready) list.push(el('button', { class: `btn cast lv${lv}`, disabled: !idle, onclick: () => S.ui.cast(lv) }, el('span', { class: 'ico', html: starSvg(1) }), lv === 1 ? c.p1.name : lv === 2 ? c.p2.name : '合击'));
+    // 差不到一颗星的也摆出来，写明还差多少。五角星最后一个角太尖，差 0.1 颗看着就像满了
+    if (!p.pow) for (const lv of [1, 2]) { const s = p.cos[p.on], gap = starsNeeded(s, lv) - stars(s); if (gap > 0 && gap < 1) list.push(el('button', { class: 'btn cast', disabled: true }, lv === 1 ? c.p1.name : c.p2.name, el('small', {}, `差 ${Math.ceil(gap * 10 - 1e-6) / 10} 颗星`))); }
     list.push(el('button', { class: `btn tog${S.danger ? ' on' : ''}`, 'aria-pressed': String(S.danger), title: '敌人下回合打得到哪里（V）', onclick: S.ui.danger }, '威胁'), el('button', { class: 'btn', disabled: !idle || !left, title: '跳到下一队没动的（N）', onclick: S.ui.next }, '下一队', el('small', {}, left)));
   } else if (!g.over) list.push(el('button', { class: `btn tog${S.fast ? ' on' : ''}`, onclick: () => { S.fast = !S.fast; S.board.skip = S.fast; S.duel.end?.(); buttons(); } }, S.fast ? '跳过中' : '跳过对方回合'));
   list.push(el('button', { class: 'btn', title: '菜单（M）', onclick: S.ui.menu }, '菜单'));

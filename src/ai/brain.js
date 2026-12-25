@@ -284,6 +284,8 @@ export function* think(g, level = 'normal') {
     yield* ferry(m, my); if (!my()) return;
     yield* marchPhase(m, my); if (!my()) return;
     m.look(); yield* produce(m);
+    // 开着“造出来马上能动”的招：回合开头厂里都站着上回合造的，挪开了才造得出来，所以造完还得再动一轮
+    if (coOf(me).rush?.(me.pow)) { m.look(); if (m.mine.some(u => u.fresh && !u.done)) { yield* fightPhase(m, my); if (!my()) return; yield* marchPhase(m, my); if (!my()) return; } }
     if (me.duo !== 1) break;
     yield { do: 'end' }; if (!my()) return;                 // 合击的第二轮
     m = new Mind(g, level);
@@ -477,7 +479,7 @@ function wantPower(m) {
   const miss = m.mine.reduce((n, u) => n + Math.min(coOf(me).heal?.[lv] ?? 0, 100 - u.hp) / 100 * u.k.cost, 0);
   const special = {
     liv: () => miss > (lv >= 2 ? 11000 : 7000),
-    reynard: () => { const s = g.own.filter((o, c) => o === me.i && terrain(g, c).make && !g.grid[c]).length; return lv >= 2 ? me.funds > 14000 && s >= 2 : m.P.patience < 0.6 && me.funds > 9000 && s >= 2 && share > 0.2; },
+    reynard: () => { const s = g.own.filter((o, c) => o === me.i && terrain(g, c).make && (!g.grid[c] || (g.grid[c].p === me.i && !g.grid[c].done))).length; return lv >= 2 ? me.funds > 14000 && s >= 2 : m.P.patience < 0.6 && me.funds > 9000 && s >= 2 && share > 0.2; },
     tag: () => { const n = m.mine.filter(u => u.k.foot).filter(u => { const lim = u.k.move + lv; return m.targets.some(c => far(g, u.k.walk, c)[u.c] <= lim && (!g.grid[c] || g.grid[c] === u)); }).length; return n >= (lv >= 2 ? 3 : 4); },
     bjorn: () => { const t = fighters.reduce((n, u) => n + m.risk(u, u.c) * u.k.cost, 0); return t > sum(fighters) * 0.28 || share > 0.5; },
     heron: () => { const n = m.mine.filter(u => u.k.kind === 'air' && u.k.range); return n.length >= 2 && busy.filter(u => u.k.kind === 'air').length >= Math.min(3, n.length * 0.5); },

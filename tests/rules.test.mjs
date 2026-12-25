@@ -148,7 +148,7 @@ test('指挥官：每个人的能力都真的生效', () => {
   { const g = duel('bjorn', 0), a = add(g, 'tank', 1, 2, 5), b = add(g, 'tank', 0, 2, 4), still = hurt(g, a, b, a.c, b.c); b.moved = true; assert.ok(hurt(g, a, b, a.c, b.c) > still); g.players[0].pow = 2; assert.ok(forecast(g, a, b).first); }
   { const g = duel('mil', 0), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 2, 5), f = forecast(g, a, b); assert.equal(f.hit[0], f.hit[1]); const r = go(g, a, 2, 4, 'hit', { at: b.id }).find(e => e.t === 'fight').rounds; assert.equal(r[0].dmg, f.hit[0]); }
   { const g = duel('mil', 0), a = add(g, 'arty', 0, 2, 3), b = add(g, 'tank', 1, 2, 5), far = hurt(g, a, b, a.c, b.c); add(g, 'inf', 0, 3, 5); assert.ok(hurt(g, a, b, a.c, b.c) > far); g.players[0].pow = 1; assert.equal(farthest(g, a), 4); g.players[0].pow = 2; go(g, a, 2, 4); }
-  { const g = duel('reynard', 0); const a = add(g, 'heavy', 0, 2, 4), b = add(g, 'tank', 1, 2, 5), was = g.players[0].funds, ev = go(g, a, 2, 4, 'hit', { at: b.id }), hit = ev.find(e => e.t === 'fight').rounds[0], fee = Math.round((ten(hit.was) - ten(hit.hp)) * U.tank.cost / 10 * CO.reynard.cut / 100) * 100; assert.ok(fee > 0); assert.equal(g.players[0].funds, was + fee); g.players[0].funds = 20000; g.players[0].pow = 2; assert.equal(priceOf(g, g.players[0], U.tank), 4200); play(g, { do: 'make', at: at(g, 1, 0), kind: 'tank' }); assert.ok(!g.grid[at(g, 1, 0)].done); }
+  { const g = duel('reynard', 0); const a = add(g, 'heavy', 0, 2, 4), b = add(g, 'tank', 1, 2, 5), was = g.players[0].funds, ev = go(g, a, 2, 4, 'hit', { at: b.id }), hit = ev.find(e => e.t === 'fight').rounds[0], fee = Math.round((ten(hit.was) - ten(hit.hp)) * U.tank.cost / 10 * CO.reynard.cut / 100) * 100; assert.ok(fee > 0); assert.equal(g.players[0].funds, was + fee); g.players[0].funds = 20000; g.players[0].pow = 2; assert.equal(priceOf(g, g.players[0], U.tank), 4900); play(g, { do: 'make', at: at(g, 1, 0), kind: 'tank' }); assert.ok(!g.grid[at(g, 1, 0)].done); }
   { const g = duel('tag', 0), i = add(g, 'inf', 0, 1, 2, { hp: 30 }); play(g, { do: 'go', u: i.id, then: 'grab' }); assert.equal(g.cap[at(g, 1, 2)], 10); const g2 = duel('tag', 2), j = add(g2, 'inf', 0, 1, 2, { hp: 30 }); play(g2, { do: 'go', u: j.id, then: 'grab' }); assert.equal(g2.own[at(g2, 1, 2)], 0); }
   { const g = duel('echo', 0), a = add(g, 'tank', 0, 2, 4), b = add(g, 'heavy', 1, 2, 5), one = hurt(g, a, b, a.c, b.c); b.hits = 2; assert.ok(hurt(g, a, b, a.c, b.c) > one); g.players[0].pow = 2; assert.equal(forecast(g, a, b).back, null); }
   { const g = duel('echo', 0), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 2, 5); flip(g); go(g, b, 2, 5, 'hit', { at: a.id }); flip(g); assert.equal(b.hits, 1, '它进攻时吃到的反击也算挨过一下'); flip(g); assert.equal(b.hits, 0); }
@@ -195,4 +195,15 @@ test('对手四档：名字和系数一一对应，精锐夹在老兵和名将�
   for (const k of Object.keys(hard)) assert.ok(elite[k] >= Math.min(normal[k], hard[k]) - 1e-9 && elite[k] <= Math.max(normal[k], hard[k]) + 1e-9, k);
   for (const m of MAPS.filter(x => x.odds)) for (const lv of ['normal', 'elite', 'hard']) for (const f of [0, 10000, 30000]) assert.equal(m.odds[lv]?.[f]?.length, 2, `${m.name} ${lv} ${f}`);
   for (const lv of Object.keys(LEVELS)) { const g = newGame({ map: MAPS[0], seats: [{ cos: ['liv'], ai: lv }, { cos: ['dash'], ai: lv }], seed: 3 }); begin(g); for (let i = 0; i < 6; i++) { const t = g.turn; for (const c of think(g, lv)) play(g, c); assert.notEqual(g.turn, t, lv); } }
+});
+
+test('一座厂一天只出一队；开着当日达，造出来的当场能动，电脑也会用', () => {
+  const g = start('reynard', 'liv', { funds: 60000 }); calm(g); const f = at(g, 1, 0); play(g, { do: 'make', at: f, kind: 'tank' }); const t = g.units.at(-1); assert.equal(t.done, true); assert.throws(() => play(g, { do: 'go', u: t.id, path: [f, f + 1] }));
+  flip(g); flip(g); g.players[0].cos[0].charge = STAR * 3; play(g, { do: 'power', lv: 1 }); go(g, t, 3, 0); assert.ok(menuAt(g, f).length, '新的一天又能造'); play(g, { do: 'make', at: f, kind: 'recon' }); const r = g.units.at(-1); assert.equal(r.done, false); go(g, r, 2, 0);
+  assert.equal(g.grid[f], null); assert.equal(menuAt(g, f).length, 0, '挪开了今天也不能再造'); assert.deepEqual(load(JSON.parse(JSON.stringify(dump(g)))).used, [f]); flip(g); flip(g); assert.ok(menuAt(g, f).length);
+  for (const lv of Object.keys(LEVELS)) {                                                                 // 厂里站着上回合造的，得先挪开才造得出来
+    const q = newGame({ map: MAPS[0], seats: [{ cos: ['reynard'], ai: lv }, { cos: ['liv'], ai: lv }], seed: 9, funds: 20000 }); begin(q); for (const c of think(q, lv)) play(q, c); for (const c of think(q, lv)) play(q, c);
+    q.players[0].pow = 1; q.players[0].funds = 20000; let made = 0, moved = 0; const born = new Set(); for (const c of think(q, lv)) { play(q, c); if (c.do === 'make') { born.add(q.units.at(-1).id); made++; } else if (c.do === 'go' && born.delete(c.u)) moved++; }
+    assert.ok(made > 0 && moved === made, `${LEVEL_NAME[lv]} 造了 ${made} 队，动了 ${moved} 队`);
+  }
 });

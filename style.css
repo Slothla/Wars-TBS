@@ -27,7 +27,7 @@ small{font-size:14px;color:var(--sub)}img{display:block}
 .btn.cast{color:#17212b}.btn.cast::before{background:#ffc93c;border-color:#8f6a00}.btn.cast.lv2::before,.btn.cast.lv3::before{animation:throb 1.1s ease-in-out infinite alternate}@keyframes throb{to{background:#ffe38f}}
 .btn:disabled{cursor:default;color:var(--sub)}.btn:disabled::before{background:var(--soft);border-color:var(--line)}
 .btn:active:not(:disabled){transform:translateY(1px)}
-.star{width:14px;height:14px;display:block;flex:none}.star .hole{fill:var(--hole)}.star .full{fill:var(--star)}.ico .star{width:18px;height:18px}.ico .full{fill:#17212b}
+.star{width:14px;height:14px;display:block;flex:none}.star .hole{fill:var(--hole)}.star .full{fill:var(--star)}.star.part .full{opacity:.5}.ico .star{width:18px;height:18px}.ico .full{fill:#17212b}
 
 /* 指挥官牌 */
 #top{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 18px 0;pointer-events:none;z-index:3}

@@ -16,7 +16,7 @@ export function newGame({ map, seats, fog = false, income = 1000, funds = 0, gif
   const b = unfold(gift ? map : { ...map, extra: [] });
   const g = {
     v: 1, map: { id: b.id, name: b.name, w: b.w, h: b.h }, t: b.t, own: b.own, cap: Array(b.t.length).fill(0),
-    units: [], next: 1, day: 1, turn: 0, fog, income, limit, rng: seed | 0, over: null, log: [],
+    units: [], next: 1, day: 1, turn: 0, fog, income, limit, rng: seed | 0, over: null, log: [], used: [],
     players: seats.slice(0, b.seats).map((s, i) => ({
       i, team: s.team ?? i, ai: s.ai ?? null, funds, on: 0, pow: 0, duo: 0, slow: 0, out: false, had: false,
       cos: s.cos.map(id => ({ id, charge: 0, uses: 0 })), stat: { kill: 0, lost: 0, made: 0, took: 0 }, mem: null,
@@ -66,7 +66,7 @@ export function powersReady(p) {
 export const priceOf = (g, p, k) => Math.round(k.cost * (coOf(p).price?.(p.pow) ?? 1) / 100) * 100;
 export function menuAt(g, c) {
   const p = g.players[g.turn], make = terrain(g, c).make;
-  if (!make || g.own[c] !== p.i || g.grid[c]) return [];
+  if (!make || g.own[c] !== p.i || g.grid[c] || g.used?.includes(c)) return [];                 // used：今天造过的，一座厂一天只出一队
   return UNITS.filter(k => k.kind === make || (make === 'land' && coOf(p).helipad && k.walk === 'air' && ['lift', 'heli'].includes(k.id)));
 }
 export const LIMIT = 50;
