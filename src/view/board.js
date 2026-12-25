@@ -56,7 +56,7 @@ export class Board {
   // ── 摆盘 ──
   setGame(g) {
     this.g = g; const { w, h } = g.map; this.w = w; this.h = h; this.homes = g.players.map((_, p) => g.t.findIndex((t, c) => t === K.hq && g.own[c] === p));
-    for (const [, u] of this.units) this.actors.remove(u.root); this.units.clear(); this.fx.clear(); this.tweens = []; if (this.ground) this.scene.remove(this.ground.group);
+    for (const [, u] of this.units) this.actors.remove(u.root); this.units.clear(); this.fx.clear(); this.tweens = []; if (this.ground) { this.scene.remove(this.ground.group); this.ground.clear(); this.over.dispose(); this.fogT.dispose(); }      // 旧图的东西还给显卡
     const px = new Uint8Array(w * h * 4); this.over = new T.DataTexture(px, w, h); this.over.magFilter = this.over.minFilter = T.NearestFilter; SHARED.uOver.value = this.over;
     const fp = new Uint8Array(w * h * 4).fill(255); this.fogT = new T.DataTexture(fp, w, h); this.fogT.magFilter = this.fogT.minFilter = T.LinearFilter; this.fogT.needsUpdate = true; SHARED.uFog.value = this.fogT;
     this.ground = new Ground({ w, h, t: g.t }, this.look); this.scene.add(this.ground.group);
@@ -67,7 +67,7 @@ export class Board {
   spot(c, lift = 0) { return new T.Vector3(this.x(c), this.ground.top(c) + lift, this.z(c)); }
 
   buildProps() {
-    this.still.clear(); this.propMat ??= patch(new T.MeshLambertMaterial({ vertexColors: true })); this.glassMat ??= patch(new T.MeshLambertMaterial({ color: '#fff' }));
+    for (const m of this.still.children) m.dispose(); this.still.clear(); this.bases?.clear(); this.propMat ??= patch(new T.MeshLambertMaterial({ vertexColors: true })); this.glassMat ??= patch(new T.MeshLambertMaterial({ color: '#fff' }));
     this.glassMat.color.set(this.look.glass); this.glassMat.emissive.set(this.look.glow ? '#e8a640' : '#000'); this.glassMat.emissiveIntensity = this.look.glow ? 0.85 : 0;
     const g = this.g, cells = [...g.t.keys()], inst = (geo, mat, list, set) => { if (!list.length) return null; const m = new T.InstancedMesh(geo, mat, list.length); list.forEach((o, i) => set(o, i, m)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.still.add(m); return m; };
     // 树：围着格子边上长，中间让给部队
@@ -80,23 +80,22 @@ export class Board {
     inst(prop('rock').body, this.propMat, cells.filter(c => g.t[c] === K.reef), (c, i, m) => m.setMatrixAt(i, this.m4.makeRotationY(c * 1.57).setPosition(this.x(c), 0, this.z(c))));
     const road = (c, d) => { const n = c + d; return (Math.abs(d) === 1 ? ((n / this.w) | 0) === ((c / this.w) | 0) : true) && n >= 0 && n < g.t.length && (TERRAIN[g.t[n]].id === 'road' || TERRAIN[g.t[n]].id === 'bridge' || TERRAIN[g.t[n]].hold); };
     inst(prop('bridge').body, this.propMat, cells.filter(c => g.t[c] === K.bridge), (c, i, m) => m.setMatrixAt(i, this.m4.makeRotationY(road(c, 1) || road(c, -1) ? Math.PI / 2 : 0).setPosition(this.x(c), 0, this.z(c))));
-    this.bases = new Map(); this.cores ??= new Map(); this.refreshBases(true);
+    this.bases ??= new Map(); this.cores ??= new Map(); this.refreshBases();
   }
   // 据点：按“种类+归谁”分组一次画完。中间那栋楼有部队时沉下去
-  refreshBases(hard) {
+  refreshBases() {
     const g = this.g, groups = new Map(), taken = new Set([...this.units.values()].filter(u => !u.air || u.shown).map(u => u.cell));
-    if (hard) for (const m of this.bases.values()) this.still.remove(m);
     for (let c = 0; c < g.t.length; c++) { const t = TERRAIN[g.t[c]]; if (!t.hold && t.id !== 'silo' && t.id !== 'husk') continue; const who = this.seenOwner?.(c) ?? g.own[c], id = t.id + ':' + who; (groups.get(id) ?? groups.set(id, []).get(id)).push(c); }
     const live = new Set();
     for (const [id, list] of groups) {
       const [kind, who] = id.split(':'), parts = prop(kind, ARMIES[+who]);
       for (const [name, geo] of Object.entries(parts)) {
         const key = id + '/' + name; live.add(key); let m = this.bases.get(key);
-        if (!m || m.count !== list.length || hard) { if (m) { this.still.remove(m); m.dispose?.(); } m = new T.InstancedMesh(geo, name.toLowerCase().includes('glass') ? this.glassMat : this.propMat, list.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.still.add(m); this.bases.set(key, m); }
+        if (!m || m.count !== list.length) { if (m) { this.still.remove(m); m.dispose(); } m = new T.InstancedMesh(geo, name.toLowerCase().includes('glass') ? this.glassMat : this.propMat, list.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.still.add(m); this.bases.set(key, m); }
         m.userData = { list, name };
       }
     }
-    for (const [key, m] of this.bases) if (!live.has(key)) { this.still.remove(m); this.bases.delete(key); }
+    for (const [key, m] of this.bases) if (!live.has(key)) { this.still.remove(m); m.dispose(); this.bases.delete(key); }
     this.sunk = taken; this.placeCores(); this.dirty = true;
   }
   placeCores() {
@@ -186,12 +185,13 @@ export class Board {
   makeCursor() { const g = new T.Group(), bar = new T.BoxGeometry(0.3, 0.035, 0.07), mat = new T.MeshBasicMaterial({ color: '#fff' }), ink = new T.MeshBasicMaterial({ color: '#17212b' }); for (let i = 0; i < 4; i++) { const a = new T.Group(); a.rotation.y = i * Math.PI / 2; for (const [m, s, y] of [[ink, 1.18, -0.004], [mat, 1, 0]]) { const p = new T.Mesh(bar, m), q = new T.Mesh(bar, m); p.position.set(0.36, y, 0.475); q.position.set(0.475, y, 0.36); q.rotation.y = Math.PI / 2; p.scale.set(s, 0.9, s * (s > 1 ? 1.5 : 1)); q.scale.copy(p.scale); a.add(p, q); } g.add(a); } g.visible = false; return g; }
   point(c, color = '#fff') { this.cursor.visible = c !== null && c >= 0; if (this.cursor.visible) { const p = this.spot(c, 0.07); if (TERRAIN[this.g.t[c]].id === 'mount') p.y += 0.12; p.y = Math.max(p.y, WATER + 0.06); this.cursor.position.copy(p); this.cursor.children.forEach(a => a.children.slice(2).forEach(m => m.material.color.set(color))); } }
   path(cells, boat = false) {
-    this.arrow.clear(); if (!cells || cells.length < 2) return;
+    for (const m of this.arrow.children) m.geometry.dispose(); this.arrow.clear(); if (!cells || cells.length < 2) return;
+    this.arrowInk ??= ['#17212b', '#ffffff'].map(color => new T.MeshBasicMaterial({ color, side: T.DoubleSide, depthTest: false, transparent: true }));
     const P = cells.map(c => { const p = this.spot(c); p.y = Math.max(this.ground.top(c, boat), WATER) + 0.075; return p; }), pts = [P[0]], mid = (a, b) => a.clone().lerp(b, 0.5);
     for (let i = 1; i < P.length - 1; i++) { const a = mid(P[i - 1], P[i]), b = mid(P[i], P[i + 1]); for (let k = 0; k <= 6; k++) { const t = k / 6; pts.push(a.clone().multiplyScalar((1 - t) ** 2).addScaledVector(P[i], 2 * t * (1 - t)).addScaledVector(b, t * t)); } }
     const end = P[P.length - 1], dir = end.clone().sub(P[P.length - 2]).setY(0).normalize(), neck = end.clone().addScaledVector(dir, -0.1); pts.push(neck);
-    const strip = (w, head, y, color) => { const v = [], side = (a, b) => new T.Vector3(b.z - a.z, 0, a.x - b.x).normalize().multiplyScalar(w); let pl, pr; pts.forEach((p, i) => { const s = side(pts[Math.max(0, i - 1)], pts[Math.min(pts.length - 1, i + 1)]), l = p.clone().add(s), r = p.clone().sub(s); if (i) v.push(pl, pr, l, l, pr, r); pl = l; pr = r; }); const s = side(neck, end).normalize().multiplyScalar(head), tip = end.clone().addScaledVector(dir, 0.12 + head * 0.55), bk = neck.clone().addScaledVector(dir, -(head - 0.2)); v.push(bk.clone().add(s), bk.clone().sub(s), tip); const g = new T.BufferGeometry().setFromPoints(v), m = new T.Mesh(g, new T.MeshBasicMaterial({ color, side: T.DoubleSide, depthTest: false, transparent: true })); m.position.y = y; m.renderOrder = 3 + y; this.arrow.add(m); };
-    strip(0.125, 0.29, 0, '#17212b'); strip(0.08, 0.215, 0.01, '#ffffff');
+    const strip = (w, head, y, ink) => { const v = [], side = (a, b) => new T.Vector3(b.z - a.z, 0, a.x - b.x).normalize().multiplyScalar(w); let pl, pr; pts.forEach((p, i) => { const s = side(pts[Math.max(0, i - 1)], pts[Math.min(pts.length - 1, i + 1)]), l = p.clone().add(s), r = p.clone().sub(s); if (i) v.push(pl, pr, l, l, pr, r); pl = l; pr = r; }); const s = side(neck, end).normalize().multiplyScalar(head), tip = end.clone().addScaledVector(dir, 0.12 + head * 0.55), bk = neck.clone().addScaledVector(dir, -(head - 0.2)); v.push(bk.clone().add(s), bk.clone().sub(s), tip); const g = new T.BufferGeometry().setFromPoints(v), m = new T.Mesh(g, ink); m.position.y = y; m.renderOrder = 3 + y; this.arrow.add(m); };
+    strip(0.125, 0.29, 0, this.arrowInk[0]); strip(0.08, 0.215, 0.01, this.arrowInk[1]);
   }
 
   ghost(u, c) {

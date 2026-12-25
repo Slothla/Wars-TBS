@@ -63,7 +63,7 @@ async function run(evs, g) {
     else if (e.t === 'die') { if (b.get(e.u)) { sound('boom', 0.9); await b.die(e.u); } }
     else if (e.t === 'crash') { if (b.get(e.u)) { await look(b.get(e.u).cell); pop(b.get(e.u).cell, '没油坠毁', 'bad'); } }
     else if (e.t === 'grab') { if (friend(u?.p ?? g.turn) || visible(e.c)) { await look(e.c); for (let i = 0; i < 2; i++) { sound('stamp'); await b.hop(e.u); } if (S.g !== g) return; pop(e.c, e.won ? '占领成功' : `占领 ${e.to} / ${CAPTURE}`, 'good'); if (e.won) { sound('flag'); b.glow(e.c, ARMIES[g.turn].color, 1.1); } await b.pause(0.25); } }
-    else if (e.t === 'owner' || e.t === 'terrain') { learn(); b.refreshBases(e.t === 'terrain'); }
+    else if (e.t === 'owner' || e.t === 'terrain') { learn(); b.refreshBases(); }
     else if (e.t === 'load') { sound('tap'); await b.into(e.u, e.into); }
     else if (e.t === 'join') { sound('heal'); await b.into(e.u, e.into); if (S.g !== g) return; label(e.into, e.hp); if (b.get(e.into)) pop(b.get(e.into).cell, e.pay ? `合流，退回 ¥${e.pay}` : '合流', 'good'); }
     else if (e.t === 'feed') { const list = e.u.filter(id => b.get(id) && friend(b.get(id).p)); if (list.length) { sound('heal'); list.slice(0, 8).forEach(id => { b.glow(b.get(id).cell, '#17926a'); pop(b.get(id).cell, '补给', 'good'); }); await b.pause(0.3); } }

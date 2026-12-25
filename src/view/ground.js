@@ -107,8 +107,11 @@ export class Ground {
     if (id === 'mount') return 0.27; if (id === 'river') return WATER - 0.05; if (id === 'bridge') return 0.035; if (id === 'shoal') return -0.03; if (TERRAIN[this.t[c]].hold || id === 'silo' || id === 'husk') return 0.028; if (id === 'sea' || id === 'reef') return WATER; return 0;
   }
 
+  // 拆掉：网格和坐标贴图都还给显卡
+  clear() { this.group.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); }); this.group.clear(); }
+
   build(L) {
-    this.look = L; this.group.clear();
+    this.look = L; this.clear();
     const { w, h } = this, sub = w * h > 260 ? 6 : 8, W = w * sub, H = h * sub, pos = [], col = [], C = s => new T.Color(s), g0 = C(L.grass[0]), g1 = C(L.grass[1]), wood = C(L.wood), sand = C(L.sand), wet = C(L.wet), rock = L.rock.map(C), snow = C(L.snow), tmp = new T.Color();
     const hs = new Float32Array((W + 1) * (H + 1)); for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) hs[j * (W + 1) + i] = this.height(Math.min(w - 1e-4, i / sub), Math.min(h - 1e-4, j / sub));
     const at = (i, j) => hs[j * (W + 1) + i];
