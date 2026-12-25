@@ -122,24 +122,25 @@ function fire() { const e = S.target; if (e) send({ then: 'hit', at: e.id }); }
 // ── 下命令 ──
 async function send(more) { const u = S.sel, path = S.path; await order({ do: 'go', u: u.id, path, ...more }); }
 export async function order(cmd) {
-  const g = S.g; clear('busy'); S.board.point(null); let ev; try { ev = play(g, cmd); } catch (e) { sound('no'); say(e.message); settle(); clear(); return; }
+  const g = S.g; clear('busy'); say(''); S.board.point(null); let ev; try { ev = play(g, cmd); } catch (e) { sound('no'); say(e.message); settle(); clear(); return; }
   save(); await show(ev); if (S.g !== g) return; if (g.over) return S.ui.finish(); if (cmd.do === 'end' || g.players[g.turn].out || g.turn !== S.me) return next(); clear(); const p = g.players[g.turn], r = powersReady(p); if (r.length && r.join() !== S.told) { S.told = r.join(); sound('ready'); } plates();
 }
 export function end(swap) {
   if (!myTurn() || !['idle', 'peek'].includes(S.mode)) return; const g = S.g, left = g.units.filter(u => u.p === S.me && !u.done).length;
   if (left && !S.sure && !swap) { S.sure = true; sound('tap'); buttons(); clearTimeout(end.t); end.t = setTimeout(() => { S.sure = false; buttons(); }, 2600); return; } S.sure = false; S.told = ''; order({ do: 'end', swap });
 }
-export function nextUnit() { if (!myTurn() || S.mode === 'busy') return; const list = S.g.units.filter(u => u.p === S.me && !u.done); if (!list.length) return; S.turnI = ((S.turnI ?? -1) + 1) % list.length; const u = list[S.turnI]; S.board.goal.x = S.board.x(u.c); S.board.goal.z = S.board.z(u.c); S.board.point(u.c); pick(u); }
+export function nextUnit() { if (!myTurn() || S.mode === 'busy') return; const list = S.g.units.filter(u => u.p === S.me && !u.done); if (!list.length) return; S.turnI = ((S.turnI ?? -1) + 1) % list.length; const u = list[S.turnI]; S.board.goal.x = S.board.x(u.c); S.board.goal.z = S.board.z(u.c); S.board.tidy(); S.board.point(u.c); pick(u); }
 
 // ── 轮到谁 ──
 export async function next() {
   const g = S.g, run = ++S.run, p = g.players[g.turn]; S.fast = false; S.board.skip = false; S.sure = false; S.told = '';
   if (g.over) return S.ui.finish();
   if (human(p)) {
+    const eye = S.eye; S.eye = null; if (eye && eye.hand === S.board.hand && eye.me === p.i) { const { yaw, pitch, dist, x, z } = eye; Object.assign(S.board.goal, { yaw, pitch, dist, x, z }); }   // 镜头跟着敌人跑了一圈，送回你刚才看的地方。中途自己拖过就不动
     if (S.me !== p.i) { const many = g.players.filter(human).length > 1; if (many && g.fog && !S.demo) await S.ui.curtain(p); S.me = p.i; S.known = S.knownBy[p.i]; card(null); S.board.point(null); settle(); }
     if (S.g !== g || S.run !== run) return; clear(); refresh(); save(); return;
   }
-  S.mode = 'busy'; clear('busy'); refresh(); const brain = think(g, p.ai); let first = true;
+  S.eye ??= { ...S.board.goal, hand: S.board.hand, me: S.me }; S.mode = 'busy'; clear('busy'); refresh(); const brain = think(g, p.ai); let first = true;
   while (S.g === g && S.run === run) {
     await new Promise(r => setTimeout(r, first ? 60 : S.demo ? 260 : 0)); first = false; if (S.g !== g || S.run !== run) return; const { value: cmd, done } = brain.next(); if (done || !cmd) break;
     let ev; try { ev = play(g, cmd); } catch (e) { console.error('对手下了个走不通的命令', cmd, e); settle(); ev = null; if (cmd.do === 'end') break; continue; }

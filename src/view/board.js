@@ -32,7 +32,7 @@ export class Board {
     this.still = new T.Group(); this.actors = new T.Group(); this.marks = new T.Group(); this.scene.add(this.still, this.actors, this.marks);
     this.fx = new Fx(this.scene); this.units = new Map(); this.tweens = []; this.time = 0; this.speed = 1; this.dirty = true;
     // 镜头：now 是现在的，aim 是要去的，中间慢慢追
-    this.now = { yaw: 0, pitch: 0.92, dist: 20, x: 0, z: 0 }; this.goal = { ...this.now }; this.base = 20; this.pad = { l: 0, r: 0, t: 0, b: 0 };
+    this.now = { yaw: 0, pitch: 0.92, dist: 20, x: 0, z: 0 }; this.goal = { ...this.now }; this.base = 20; this.pad = { l: 0, r: 0, t: 0, b: 0 }; this.ease = { ...this.pad }; this.hand = 0;
     this.mats = { live: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.04 }), done: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, color: '#6f767c' }), hide: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, transparent: true, opacity: 0.42 }), hideDone: new T.MeshStandardMaterial({ vertexColors: true, color: '#6f767c', transparent: true, opacity: 0.42 }), hot: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: '#ffffff', emissiveIntensity: 0.55 }) };
     this.base3 = ARMIES.map(a => new T.MeshBasicMaterial({ color: a.color, vertexColors: true, transparent: true, depthWrite: false })); this.pole = new T.MeshLambertMaterial({ color: '#f4f8f9', transparent: true, opacity: 0.55 });
     const fade = (g, a) => { const n = g.attributes.position.count, c = new Float32Array(n * 4).fill(1); for (let i = 0; i < n; i++) c[i * 4 + 3] = a; g.setAttribute('color', new T.BufferAttribute(c, 4)); return g.toNonIndexed(); };
@@ -205,7 +205,7 @@ export class Board {
   // 手机竖屏配横图时，转 90 度更放得下
   fit() {
     const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1; this.cam.aspect = W / H; this.cam.updateProjectionMatrix();
-    const free = Math.max(0.2, (W - this.pad.l - this.pad.r) / Math.max(1, H - this.pad.t - this.pad.b)); const tall = free < 0.8, mx = this.mine >= 0 ? this.x(this.mine) : 1, mz = this.mine >= 0 ? this.z(this.mine) : 1;
+    const free = Math.max(0.2, (W - this.pad.l - this.pad.r) / Math.max(1, H - this.pad.t - this.pad.b)); const tall = W / H < 0.8, mx = this.mine >= 0 ? this.x(this.mine) : 1, mz = this.mine >= 0 ? this.z(this.mine) : 1;
     this.homeYaw = this.w / this.h > 1.12 && tall ? (mx < 0 ? -Math.PI / 2 : Math.PI / 2) : this.h / this.w > 1.12 && free > 1.25 ? (mz < 0 ? Math.PI / 2 : -Math.PI / 2) : tall && mz < 0 ? Math.PI : 0;   // 竖屏时自己的老家放下面
     const save = { ...this.now }; Object.assign(this.now, { yaw: this.homeYaw, pitch: 0.92, x: 0, z: 0 }); let lo = 6, hi = 90;
     const fx = (W - this.pad.l - this.pad.r) / W, fy = (H - this.pad.t - this.pad.b) / H, wide = Math.abs(Math.sin(this.homeYaw)) > 0.5;
@@ -216,21 +216,28 @@ export class Board {
     }
     this.base = hi; this.now = save;
   }
-  home(now) { Object.assign(this.goal, { yaw: this.homeYaw ?? 0, pitch: 0.92, dist: this.base, x: 0, z: 0 }); if (now) this.now = { ...this.goal }; }
+  home(now) { Object.assign(this.goal, { yaw: this.homeYaw ?? 0, pitch: 0.92, dist: this.base, x: 0, z: 0 }); if (now) { this.now = { ...this.goal }; this.ease = { ...this.pad }; } }
   // 手机上先贴近一点看，格子别小到点不准
-  close(c, px = 38) { const tile = this.canvas.clientHeight / (2 * Math.tan(this.fov * Math.PI / 360)) / this.base; if (tile < px) { this.goal.dist = this.base * tile / px; this.goal.x = this.x(c) * 0.55; this.goal.z = this.z(c) * 0.55; this.leash(); this.now = { ...this.goal }; } }
+  close(c, px = 38) { const tile = this.canvas.clientHeight / (2 * Math.tan(this.fov * Math.PI / 360)) / this.base; if (tile < px) { this.goal.dist = this.base * tile / px; this.goal.x = this.x(c) * 0.55; this.goal.z = this.z(c) * 0.55; this.tidy(); this.now = { ...this.goal }; } }
+  // 自动挪镜头时收拾一下构图：别让半个屏幕都是桌子外面的空地。人自己拖不受这个限制
+  tidy() {
+    const G = this.goal, s = Math.sin(G.yaw), c = Math.cos(G.yaw), W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1, t = Math.tan(this.fov * Math.PI / 360), fx = 1 - (this.pad.l + this.pad.r) / W, half = Math.atan((1 - (this.pad.t + this.pad.b) / H) * t);
+    const high = Math.sin(G.pitch) * G.dist, back = Math.cos(G.pitch) * G.dist, up = G.pitch - half, far = Math.min(G.dist, up > 0.12 ? high / Math.tan(up) - back : 999), near = back - high / Math.tan(G.pitch + half), side = G.dist * t * W / H * fx;
+    const deep = (Math.abs(s) * this.w + Math.abs(c) * this.h) / 2 + 1, wide = (Math.abs(c) * this.w + Math.abs(s) * this.h) / 2 + 1, a = clamp(-(G.x * s + G.z * c), Math.min(0, near - deep), Math.max(0, deep - far)), r = clamp(G.x * c - G.z * s, -Math.max(0, wide - side), Math.max(0, wide - side));
+    G.x = r * c - a * s; G.z = -r * s - a * c;
+  }
   leash() { this.goal.x = clamp(this.goal.x, -this.w / 2, this.w / 2); this.goal.z = clamp(this.goal.z, -this.h / 2, this.h / 2); }
   aim(shift = true) {
     const n = this.now, c = Math.cos(n.pitch) * n.dist, q = shift && this.quake ? this.quake : 0, jx = q ? (Math.random() - 0.5) * q : 0, jy = q ? (Math.random() - 0.5) * q : 0;
     this.cam.position.set(n.x + Math.sin(n.yaw) * c + jx, Math.sin(n.pitch) * n.dist + jy, n.z + Math.cos(n.yaw) * c); this.cam.lookAt(n.x + jx, 0, n.z);
-    if (shift) { const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1; const lift = (this.rise ?? 0) * H / 2 * clamp((n.dist / this.base - 0.45) / 0.55, 0, 1) * clamp(1.6 - Math.abs(n.pitch - 0.92) * 2.2, 0, 1); this.cam.setViewOffset(W, H, (this.pad.r - this.pad.l) / 2, (this.pad.b - this.pad.t) / 2 - lift, W, H); } else this.cam.clearViewOffset();
+    if (shift) { const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1; const lift = (this.rise ?? 0) * H / 2 * clamp((n.dist / this.base - 0.45) / 0.55, 0, 1) * clamp(1.6 - Math.abs(n.pitch - 0.92) * 2.2, 0, 1); const p = this.ease; this.cam.setViewOffset(W, H, (p.r - p.l) / 2, (p.b - p.t) / 2 - lift, W, H); } else this.cam.clearViewOffset();
     this.cam.updateMatrixWorld();
   }
-  turn(dx, dy) { this.goal.yaw -= dx * 0.0062; this.goal.pitch = clamp(this.goal.pitch + dy * 0.005, 0.34, 1.5); }
-  slide(dx, dy) { const k = this.now.dist * 2 * Math.tan(this.fov * Math.PI / 360) / (this.canvas.clientHeight || 1), s = Math.sin(this.now.yaw), c = Math.cos(this.now.yaw), f = dy / Math.max(0.45, Math.sin(this.now.pitch)); this.goal.x -= (dx * c + f * s) * k; this.goal.z -= (f * c - dx * s) * k; this.leash(); }
-  zoom(k, cx, cy) { const was = this.goal.dist, min = 5.2, max = this.base * 1.45; this.goal.dist = clamp(was * k, min, max); if (cx !== undefined) { const p = this.floorAt(cx, cy); if (p) { const t = 1 - this.goal.dist / was; this.goal.x += (p.x - this.goal.x) * t; this.goal.z += (p.z - this.goal.z) * t; this.leash(); } } }
+  turn(dx, dy) { this.hand++; this.goal.yaw -= dx * 0.0062; this.goal.pitch = clamp(this.goal.pitch + dy * 0.005, 0.34, 1.5); }
+  slide(dx, dy) { this.hand++; const k = this.now.dist * 2 * Math.tan(this.fov * Math.PI / 360) / (this.canvas.clientHeight || 1), s = Math.sin(this.now.yaw), c = Math.cos(this.now.yaw), f = dy / Math.max(0.45, Math.sin(this.now.pitch)); this.goal.x -= (dx * c + f * s) * k; this.goal.z -= (f * c - dx * s) * k; this.leash(); }
+  zoom(k, cx, cy) { this.hand++; const was = this.goal.dist, min = 5.2, max = this.base * 1.45; this.goal.dist = clamp(was * k, min, max); if (cx !== undefined) { const p = this.floorAt(cx, cy); if (p) { const t = 1 - this.goal.dist / was; this.goal.x += (p.x - this.goal.x) * t; this.goal.z += (p.z - this.goal.z) * t; this.leash(); } } }
   // 事情发生在画面外就把镜头挪过去
-  follow(c, tight = 0.78) { if (this.goal.dist > this.base * 0.9 && Math.hypot(this.goal.x, this.goal.z) < 1.2) return false; const p = this.v.set(this.x(c), 0, this.z(c)).project(this.cam), W = this.canvas.clientWidth, H = this.canvas.clientHeight, fx = 1 - (this.pad.l + this.pad.r) / W, fy = 1 - (this.pad.t + this.pad.b) / H, ox = (this.pad.l - this.pad.r) / W, oy = (this.pad.b - this.pad.t) / H; if (Math.abs(p.x - ox) > fx * tight || Math.abs(p.y - oy) > fy * tight) { this.goal.x = this.x(c); this.goal.z = this.z(c); this.leash(); return true; } return false; }
+  follow(c, tight = 0.78) { if (this.goal.dist > this.base * 0.9 && Math.hypot(this.goal.x, this.goal.z) < 1.2) return false; const p = this.v.set(this.x(c), 0, this.z(c)).project(this.cam), W = this.canvas.clientWidth, H = this.canvas.clientHeight, fx = 1 - (this.pad.l + this.pad.r) / W, fy = 1 - (this.pad.t + this.pad.b) / H, ox = (this.pad.l - this.pad.r) / W, oy = (this.pad.b - this.pad.t) / H; if (Math.abs(p.x - ox) > fx * tight || Math.abs(p.y - oy) > fy * tight) { this.goal.x = this.x(c); this.goal.z = this.z(c); this.tidy(); return true; } return false; }
   resize() { const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return; const q = this.gl.getPixelRatio(), f = Math.floor; if (this.canvas.width !== f(w * q) || this.canvas.height !== f(h * q)) { const k = this.goal.dist / this.base; this.gl.setSize(w, h, false); if (this.ground) { this.fit(); this.goal.dist = this.now.dist = this.base * Math.min(1.2, k); } this.fx.resize(this.canvas.height, this.fov); } }
 
   // ── 点到了哪 ──
@@ -251,7 +258,7 @@ export class Board {
     this.time += dt; SHARED.uTime.value = still ? 0 : this.time; const run = dt * this.speed;
     for (let guard = 0, left = run; guard < 40 && left > 0; guard++) { const list = this.tweens.splice(0); let used = left; for (const w of list) { w.t = Math.min(1, w.t + left / w.time); w.fn(w.curve(w.t)); if (w.t >= 1) w.done(); else this.tweens.push(w); } left -= used; }
     this.fx.step(run);
-    const k = 1 - Math.exp(-dt * 11); this.now.yaw += (this.goal.yaw - this.now.yaw) * k; for (const f of ['pitch', 'dist', 'x', 'z']) this.now[f] += (this.goal[f] - this.now[f]) * k; if (this.quake) { this.quake *= Math.exp(-dt * 7); if (this.quake < 0.004) this.quake = 0; }
+    const k = 1 - Math.exp(-dt * 11); this.now.yaw += (this.goal.yaw - this.now.yaw) * k; for (const f of ['pitch', 'dist', 'x', 'z']) this.now[f] += (this.goal[f] - this.now[f]) * k; for (const f in this.pad) this.ease[f] += (this.pad[f] - this.ease[f]) * k; if (this.quake) { this.quake *= Math.exp(-dt * 7); if (this.quake < 0.004) this.quake = 0; }
     this.ground?.face(((Math.round(this.now.yaw / (Math.PI / 2)) % 4) + 4) % 4);
     const slot = Math.floor(this.time / 0.9), z = clamp(0.27 + this.now.dist * 0.0125, 0.34, 0.62);
     for (const o of this.units.values()) { for (const [m, a, v] of o.spin) m.rotation[a] += v * dt; const t = o.tags.length ? o.tags[slot % o.tags.length] : null; o.tag.visible = !!t; if (t) { o.tag.material = badge(...t); o.tag.scale.set(z * 0.82, z * 0.82, 1); } if (o.hp.visible) o.hp.scale.set(z, z, 1); if (o.id === this.hot && !still) o.body.position.y = o.lift + Math.abs(Math.sin(this.time * 5.5)) * 0.07; else if (o.wasHot && o.id !== this.hot) o.body.position.y = o.lift; o.wasHot = o.id === this.hot; }

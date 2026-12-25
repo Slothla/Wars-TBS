@@ -8,6 +8,8 @@ import { wake } from '../audio.js';
 import { $ } from './bits.js';
 
 export function listen(canvas) {
+  // 手指点沙盘，菜单当场弹出来，浏览器随后补的那下 click 会正好落在新菜单上，等于替人乱按。按下时在沙盘上，这下就不算数
+  let down = null; addEventListener('pointerdown', e => { down = e.target; }, true); addEventListener('click', e => { if (e.detail && down === canvas && e.target !== canvas) { e.stopPropagation(); e.preventDefault(); } }, true);
   const pts = new Map(); let mode = null, moved = false, start = null, two = null, last = null; const b = () => S.board;
   const oneFinger = e => (opt.drag === 'turn' ? 'turn' : opt.drag === 'pan' ? 'pan' : e.pointerType === 'mouse' ? 'turn' : 'pan');
   const pair = () => { const [p, q] = [...pts.values()]; return { d: Math.hypot(p.x - q.x, p.y - q.y), a: Math.atan2(q.y - p.y, q.x - p.x), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
