@@ -25,7 +25,7 @@ export function play(g, cmd) {
   else if (cmd.do === 'power') power(g, p, cmd.lv, ev);
   else if (cmd.do === 'end') end(g, p, cmd, ev);
   else if (cmd.do === 'scrap') { const u = mine(g, p, cmd.u); remove(g, u, ev); check(g, ev); }
-  else if (cmd.do === 'quit') fall(g, p, ev, null);
+  else if (cmd.do === 'quit') fall(g, p, ev, null, 'quit');
   else no('看不懂的命令 ' + cmd.do);
   g.tick++;
   return ev;
@@ -236,13 +236,13 @@ function dawn(g, ev) {
 
 // ── 输赢 ──
 function check(g, ev) { for (const p of g.players) if (!p.out && p.had && !g.units.some(u => u.p === p.i)) fall(g, p, ev, null); }
-function fall(g, p, ev, by) {
+function fall(g, p, ev, by, why = by ? 'hq' : 'rout') {
   if (p.out) return;
-  p.out = true; ev.push({ t: 'out', p: p.i, by: by?.i ?? null });
+  p.out = true; ev.push({ t: 'out', p: p.i, by: by?.i ?? null, why });
   for (const u of [...g.units]) if (u.p === p.i) remove(g, u, ev);
   for (let c = 0; c < g.geo.n; c++) if (g.own[c] === p.i) { if (g.t[c] === T.hq) change(g, c, T.city, ev); owner(g, c, by ? by.i : -1, ev); }
   const teams = new Set(g.players.filter(x => !x.out).map(x => x.team));
-  if (teams.size <= 1) { g.over = { team: [...teams][0] ?? -1, day: g.day, why: by ? 'hq' : 'rout' }; ev.push({ t: 'over', ...g.over }); return; }
+  if (teams.size <= 1) { g.over = { team: [...teams][0] ?? -1, day: g.day, why }; ev.push({ t: 'over', ...g.over }); return; }
   if (g.turn === p.i) pass(g, ev);
 }
 function score(g, ev) {

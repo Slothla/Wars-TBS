@@ -40,12 +40,15 @@ async function battle(e) {
     const L = side(left), R = side(!left); h.replaceChildren(L, R); const box = S.duel.layout(b.canvas.clientWidth, b.canvas.clientHeight); h.style.top = `${box.y + box.h}px`; h.hidden = false;
     await S.duel.play({ a: { k: U[e.ka], p: e.pa, hp: e.ha, t: g.t[e.ac], owner: g.own[e.ac], hide: e.hide[0] }, b: { k: U[e.kb], p: e.pb, hp: e.hb, t: g.t[e.bc], owner: g.own[e.bc], hide: e.hide[1] }, rounds: e.rounds, left, look: b.night ? 'night' : 'day', night: b.night, sound, speed: opt.speed, onOut: () => { h.hidden = true; }, onHp: (l, hp) => { (l ? L : R).querySelector('.hp').textContent = ten(Math.max(0, hp)); }, onHit: (l, r) => { const n = el('b', { class: 'cut' + (r.crit ? ' crit' : '') }, r.dmg > 0 ? `${r.crit ? '暴击 ' : ''}-${r.dmg}%` : '没打动'); (l ? L : R).append(n); } });
     h.hidden = true;
-  } else for (const r of e.rounds) { sound(r.way === 'main' ? 'cannon' : 'gun'); await b.shoot(r.by, r.on, { big: r.way === 'main', crit: r.crit }); sound('boom', 0.6); pop(r.on === e.a ? e.ac : e.bc, `${r.crit ? '暴击 ' : ''}-${r.dmg}%`, 'bad'); await b.pause(0.16); }
+  } else for (const r of e.rounds) { sound(r.way === 'main' ? 'cannon' : 'gun'); await b.shoot(r.by, r.on, { big: r.way === 'main', crit: r.crit }); sound('boom', 0.6); if (S.g !== g) return; pop(r.on === e.a ? e.ac : e.bc, `${r.crit ? '暴击 ' : ''}-${r.dmg}%`, 'bad'); await b.pause(0.16); }
+  if (S.g !== g) return;
   for (const r of e.rounds) label(r.on, r.hp);
 }
 
-export async function show(evs) {
-  const b = S.board, g = S.g; b.speed = S.fast ? 1 : S.demo ? 1 : opt.speed; b.skip = S.fast;
+// 演到一半可能换了一局（标题背景正打着，人点了“继续”），旧的那段就此作废
+export async function show(evs) { const g = S.g; try { await run(evs, g); } catch (e) { if (S.g === g) throw e; } }
+async function run(evs, g) {
+  const b = S.board; b.speed = S.fast ? 1 : S.demo ? 1 : opt.speed; b.skip = S.fast;
   for (let i = 0; i < evs.length; i++) {
     const e = evs[i]; if (S.g !== g) return;
     if (e.t === 'die' && evs[i + 1]?.t === 'die') { const all = []; while (evs[i]?.t === 'die') all.push(evs[i++].u); i--; const live = all.filter(id => b.get(id)); sound('boom', 1.3); await Promise.all(live.map(async (id, k) => { await b.pause(0.001 + k * Math.min(0.07, 0.9 / live.length)); if (k % 3 === 0) sound('boom', 0.8); return b.die(id); })); continue; }   // 一家出局：一起炸，别一队队等
@@ -54,18 +57,18 @@ export async function show(evs) {
     else if (e.t === 'fight') await battle(e);
     else if (e.t === 'die') { if (b.get(e.u)) { sound('boom', 0.9); await b.die(e.u); } }
     else if (e.t === 'crash') { if (b.get(e.u)) { await look(b.get(e.u).cell); pop(b.get(e.u).cell, '没油坠毁', 'bad'); } }
-    else if (e.t === 'grab') { if (friend(u?.p ?? g.turn) || visible(e.c)) { await look(e.c); for (let i = 0; i < 2; i++) { sound('stamp'); await b.hop(e.u); } pop(e.c, e.won ? '占领成功' : `占领 ${e.to} / ${CAPTURE}`, 'good'); if (e.won) { sound('flag'); b.glow(e.c, ARMIES[g.turn].color, 1.1); } await b.pause(0.25); } }
+    else if (e.t === 'grab') { if (friend(u?.p ?? g.turn) || visible(e.c)) { await look(e.c); for (let i = 0; i < 2; i++) { sound('stamp'); await b.hop(e.u); } if (S.g !== g) return; pop(e.c, e.won ? '占领成功' : `占领 ${e.to} / ${CAPTURE}`, 'good'); if (e.won) { sound('flag'); b.glow(e.c, ARMIES[g.turn].color, 1.1); } await b.pause(0.25); } }
     else if (e.t === 'owner' || e.t === 'terrain') { learn(); b.refreshBases(e.t === 'terrain'); }
     else if (e.t === 'load') { sound('tap'); await b.into(e.u, e.into); }
-    else if (e.t === 'join') { sound('heal'); await b.into(e.u, e.into); label(e.into, e.hp); if (b.get(e.into)) pop(b.get(e.into).cell, e.pay ? `合流，退回 ¥${e.pay}` : '合流', 'good'); }
+    else if (e.t === 'join') { sound('heal'); await b.into(e.u, e.into); if (S.g !== g) return; label(e.into, e.hp); if (b.get(e.into)) pop(b.get(e.into).cell, e.pay ? `合流，退回 ¥${e.pay}` : '合流', 'good'); }
     else if (e.t === 'feed') { const list = e.u.filter(id => b.get(id) && friend(b.get(id).p)); if (list.length) { sound('heal'); list.slice(0, 8).forEach(id => { b.glow(b.get(id).cell, '#17926a'); pop(b.get(id).cell, '补给', 'good'); }); await b.pause(0.3); } }
     else if (e.t === 'drop') { const host = b.get(e.from); if (u && (friend(u.p) || visible(e.c))) { const to = u.c; if (host) { u.c = host.cell; b.sync1(u); u.c = to; await b.walk(e.u, [host.cell, to]); } else b.sync1(u); } }
     else if (e.t === 'blocked') pop(e.c, '那里有人', 'bad');
     else if (e.t === 'hide') { if (friend(u.p)) { sound('splash'); pop(u.c, e.on ? u.k.hide.on : u.k.hide.off); } }
-    else if (e.t === 'launch') { await look(e.c); sound('whistle'); await b.missile(e.c); sound('boom', 1.4); for (const x of e.hit) { const o = b.get(x.u); if (o) { pop(o.cell, `-${ten(x.was) - ten(x.hp)}`, 'bad'); b.hit(x.u); label(x.u, x.hp); } } await b.pause(0.7); }
+    else if (e.t === 'launch') { await look(e.c); sound('whistle'); await b.missile(e.c); if (S.g !== g) return; sound('boom', 1.4); for (const x of e.hit) { const o = b.get(x.u); if (o) { pop(o.cell, `-${ten(x.was) - ten(x.hp)}`, 'bad'); b.hit(x.u); label(x.u, x.hp); } } await b.pause(0.7); }
     else if (e.t === 'make') { if (friend(u.p) || visible(e.c)) { await look(e.c); sound('build'); await b.appear(u); } }
     else if (e.t === 'heal') { const list = e.list.filter(x => b.get(x.u)); if (list.length) { sound('heal'); for (const x of list) { label(x.u, x.hp); if (friend(b.get(x.u).p) || visible(b.get(x.u).cell)) { b.glow(b.get(x.u).cell, '#17926a', 0.6); pop(b.get(x.u).cell, `+${ten(x.hp) - ten(x.was)}`, 'good'); } } await b.pause(0.35); } }
-    else if (e.t === 'power') { sound('power'); plates(); await cutin(e); for (const x of g.units) if (x.p === e.p && b.get(x.id)) b.glow(x.c, ARMIES[e.p].color, 0.8); await b.pause(0.3); }
+    else if (e.t === 'power') { sound('power'); plates(); await cutin(e); if (S.g !== g) return; for (const x of g.units) if (x.p === e.p && b.get(x.id)) b.glow(x.c, ARMIES[e.p].color, 0.8); await b.pause(0.3); }
     else if (e.t === 'ready') e.u.forEach(id => { const x = g.by.get(id); if (x && b.get(id)) { b.glow(x.c, '#f0b429'); label(id, x.hp); } });
     else if (e.t === 'again') { if (b.get(e.u)) { pop(b.get(e.u).cell, '再动一次', 'good'); sound('ready'); } }
     else if (e.t === 'swap') say(`${ARMIES[e.p].name}换人，${CO[e.co].name}上场`);
@@ -73,7 +76,7 @@ export async function show(evs) {
     else if (e.t === 'pay') { if (e.c === undefined) { if (friend(e.p)) say(`${e.why}到账 ¥${e.n}`); } else if (friend(e.p) || visible(e.c)) { if (friend(e.p)) sound('coin'); pop(e.c, `${e.why} +¥${e.n}`, 'good'); await b.pause(0.25); } }
     else if (e.t === 'turn') { S.sel = null; settle(); refresh(); if (!S.demo) { const p = g.players[e.p]; if (friend(e.p)) sound('turn'); await banner(`第 ${e.day} 天`, `${ARMIES[e.p].name} ${CO[p.cos[p.on].id].name}`, e.p); } }
     else if (e.t === 'income') { if (friend(e.p) && !S.demo) sound('coin'); }
-    else if (e.t === 'out') { if (!S.demo) await banner(`${ARMIES[e.p].name}出局`, e.by !== null ? '司令部丢了' : '部队打光了', e.p); }
+    else if (e.t === 'out') { if (!S.demo) await banner(`${ARMIES[e.p].name}出局`, { hq: '司令部丢了', rout: '部队打光了', quit: '认输了' }[e.why], e.p); }
     plates();
   }
   if (S.g !== g) return;
