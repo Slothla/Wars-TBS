@@ -38,7 +38,7 @@ async function battle(e) {
   if (full) {
     b.turnTo(e.a, e.bc); const left = b.screen(e.ac)[0] <= b.screen(e.bc)[0], h = $('duel'), side = (me) => { const p = me ? e.pa : e.pb, k = U[me ? e.ka : e.kb], c = me ? e.ac : e.bc, t = terrain(g, c); return paintArmy(el('div', { class: `side ${me === left ? 'l' : 'r'}` }, el('span', { class: 'nm' }, innerWidth <= 820 ? k.short : k.name), el('span', { class: 'hp' }, ten(me ? e.ha : e.hb)), el('span', { class: 'tr' }, k.kind === 'air' ? '空中' : `${t.name}${t.star ? ' ' + '★'.repeat(t.star) : ''}`)), p); };
     const L = side(left), R = side(!left); h.replaceChildren(L, R); const box = S.duel.layout(b.canvas.clientWidth, b.canvas.clientHeight); h.style.top = `${box.y + box.h}px`; h.hidden = false;
-    await S.duel.play({ a: { k: U[e.ka], p: e.pa, hp: e.ha, t: g.t[e.ac], owner: g.own[e.ac], hide: e.hide[0] }, b: { k: U[e.kb], p: e.pb, hp: e.hb, t: g.t[e.bc], owner: g.own[e.bc], hide: e.hide[1] }, rounds: e.rounds, left, look: b.night ? 'night' : 'day', night: b.night, sound, speed: opt.speed, onHp: (l, hp) => { (l ? L : R).querySelector('.hp').textContent = ten(Math.max(0, hp)); }, onHit: (l, r) => { const n = el('b', { class: 'cut' + (r.crit ? ' crit' : '') }, r.dmg > 0 ? `${r.crit ? '暴击 ' : ''}-${r.dmg}%` : '没打动'); (l ? L : R).append(n); } });
+    await S.duel.play({ a: { k: U[e.ka], p: e.pa, hp: e.ha, t: g.t[e.ac], owner: g.own[e.ac], hide: e.hide[0] }, b: { k: U[e.kb], p: e.pb, hp: e.hb, t: g.t[e.bc], owner: g.own[e.bc], hide: e.hide[1] }, rounds: e.rounds, left, look: b.night ? 'night' : 'day', night: b.night, sound, speed: opt.speed, onOut: () => { h.hidden = true; }, onHp: (l, hp) => { (l ? L : R).querySelector('.hp').textContent = ten(Math.max(0, hp)); }, onHit: (l, r) => { const n = el('b', { class: 'cut' + (r.crit ? ' crit' : '') }, r.dmg > 0 ? `${r.crit ? '暴击 ' : ''}-${r.dmg}%` : '没打动'); (l ? L : R).append(n); } });
     h.hidden = true;
   } else for (const r of e.rounds) { sound(r.way === 'main' ? 'cannon' : 'gun'); await b.shoot(r.by, r.on, { big: r.way === 'main', crit: r.crit }); sound('boom', 0.6); pop(r.on === e.a ? e.ac : e.bc, `${r.crit ? '暴击 ' : ''}-${r.dmg}%`, 'bad'); await b.pause(0.16); }
   for (const r of e.rounds) label(r.on, r.hp);
@@ -70,7 +70,7 @@ export async function show(evs) {
     else if (e.t === 'again') { if (b.get(e.u)) { pop(b.get(e.u).cell, '再动一次', 'good'); sound('ready'); } }
     else if (e.t === 'swap') say(`${ARMIES[e.p].name}换人，${CO[e.co].name}上场`);
     else if (e.t === 'slow') say(`${ARMIES[e.p].name}的潮水漫上来了，敌方下回合移动 -${e.n}`, 2600);
-    else if (e.t === 'pay') { if (friend(e.p)) say(`${e.why}到账 ¥${e.n}`); }
+    else if (e.t === 'pay') { if (e.c === undefined) { if (friend(e.p)) say(`${e.why}到账 ¥${e.n}`); } else if (friend(e.p) || visible(e.c)) { if (friend(e.p)) sound('coin'); pop(e.c, `${e.why} +¥${e.n}`, 'good'); await b.pause(0.25); } }
     else if (e.t === 'turn') { S.sel = null; settle(); refresh(); if (!S.demo) { const p = g.players[e.p]; if (friend(e.p)) sound('turn'); await banner(`第 ${e.day} 天`, `${ARMIES[e.p].name} ${CO[p.cos[p.on].id].name}`, e.p); } }
     else if (e.t === 'income') { if (friend(e.p) && !S.demo) sound('coin'); }
     else if (e.t === 'out') { if (!S.demo) await banner(`${ARMIES[e.p].name}出局`, e.by !== null ? '司令部丢了' : '部队打光了', e.p); }

@@ -37,6 +37,9 @@ export function defOf(g, u, uc) {
   return 100 + (p.pow ? POWER_BONUS : 0) + (co.def ? co.def({ u, lv: p.pow, wet: g.wet[uc] }) : 0);
 }
 export const starsAt = (g, u, c) => (u.k.kind === 'air' ? 0 : terrain(g, c).star);
+// 这一下的运气最少多少、最多多少
+export const luckOf = (g, u) => { const p = g.players[u.p]; return coOf(p).luck?.(p.pow) ?? [0, LUCK]; };
+export const midLuck = (g, u) => { const [a, b] = luckOf(g, u); return (a + b) / 2; };
 export const critOf = (g, u) => { const p = g.players[u.p]; return coOf(p).crit?.(p.pow) ?? [0, 1]; };
 
 // a 在 ac 打站在 bc 的 b。opt: hpA hpB luck crit back run
@@ -58,15 +61,15 @@ const strikesFirst = (g, a, b, ac, bc) => { const p = g.players[b.p]; return !!c
 // 开打前给人看的预测：每一下最少多少最多多少。暴击另外标出来，不混进去
 export function forecast(g, a, b, ac = a.c) {
   const bc = b.c, run = g.geo.dist(a.c, ac), first = strikesFirst(g, a, b, ac, bc), can = answers(g, a, b, ac, bc) && !muted(g, a, b);
-  const out = { first, crit: critOf(g, a), critBack: critOf(g, b), way: weapon(a, b), wayBack: can ? weapon(b, a) : null };
+  const out = { first, crit: critOf(g, a), critBack: critOf(g, b), way: weapon(a, b), wayBack: can ? weapon(b, a) : null }, [a0, a1] = luckOf(g, a), [b0, b1] = luckOf(g, b);
   if (first) {
-    out.back = [hurt(g, b, a, bc, ac, { back: true }), hurt(g, b, a, bc, ac, { back: true, luck: LUCK })];
+    out.back = [hurt(g, b, a, bc, ac, { back: true, luck: b0 }), hurt(g, b, a, bc, ac, { back: true, luck: b1 })];
     const left = [a.hp - out.back[1], a.hp - out.back[0]];
-    out.hit = [left[0] > 0 ? hurt(g, a, b, ac, bc, { hpA: left[0], run }) : 0, left[1] > 0 ? hurt(g, a, b, ac, bc, { hpA: left[1], run, luck: LUCK }) : 0];
+    out.hit = [left[0] > 0 ? hurt(g, a, b, ac, bc, { hpA: left[0], run, luck: a0 }) : 0, left[1] > 0 ? hurt(g, a, b, ac, bc, { hpA: left[1], run, luck: a1 }) : 0];
   } else {
-    out.hit = [hurt(g, a, b, ac, bc, { run }), hurt(g, a, b, ac, bc, { run, luck: LUCK })];
+    out.hit = [hurt(g, a, b, ac, bc, { run, luck: a0 }), hurt(g, a, b, ac, bc, { run, luck: a1 })];
     const left = [b.hp - out.hit[1], b.hp - out.hit[0]];
-    out.back = can && left[1] > 0 ? [left[0] > 0 ? hurt(g, b, a, bc, ac, { hpA: left[0], back: true }) : 0, hurt(g, b, a, bc, ac, { hpA: left[1], back: true, luck: LUCK })] : can ? [0, 0] : null;
+    out.back = can && left[1] > 0 ? [left[0] > 0 ? hurt(g, b, a, bc, ac, { hpA: left[0], back: true, luck: b0 }) : 0, hurt(g, b, a, bc, ac, { hpA: left[1], back: true, luck: b1 })] : can ? [0, 0] : null;
   }
   out.foe = [ten(b.hp - out.hit[1]), ten(b.hp - out.hit[0])]; out.me = out.back ? [ten(a.hp - out.back[1]), ten(a.hp - out.back[0])] : [ten(a.hp), ten(a.hp)];
   return out;
@@ -75,12 +78,12 @@ export function forecast(g, a, b, ac = a.c) {
 // 给对手 AI 用的快速估算：平均打掉多少、平均挨多少、打死的概率
 export function expect(g, a, b, ac = a.c) {
   const bc = b.c, run = g.geo.dist(a.c, ac), [rate, mul] = critOf(g, a), first = strikesFirst(g, a, b, ac, bc), can = answers(g, a, b, ac, bc) && !muted(g, a, b);
-  let hpA = a.hp, take = 0;
-  if (first) { take = hurt(g, b, a, bc, ac, { back: true, luck: 4.5 }); hpA -= take; if (hpA <= 0) return { give: 0, take, kill: 0 }; }
-  const lo = hurt(g, a, b, ac, bc, { hpA, run }), hi = hurt(g, a, b, ac, bc, { hpA, run, luck: LUCK }), mean = (lo + hi) / 2;
+  const [a0, a1] = luckOf(g, a), mid = midLuck(g, b); let hpA = a.hp, take = 0;
+  if (first) { take = hurt(g, b, a, bc, ac, { back: true, luck: mid }); hpA -= take; if (hpA <= 0) return { give: 0, take, kill: 0 }; }
+  const lo = hurt(g, a, b, ac, bc, { hpA, run, luck: a0 }), hi = hurt(g, a, b, ac, bc, { hpA, run, luck: a1 }), mean = (lo + hi) / 2;
   let kill = lo >= b.hp ? 1 : hi >= b.hp ? (hi - b.hp + 1) / Math.max(1, hi - lo + 1) : 0, give = mean;
   if (rate) { const big = Math.min(b.hp, mean * mul); give = mean * (1 - rate) + big * rate; if (big >= b.hp) kill = Math.max(kill, rate); }
-  if (!first && can && kill < 1) { const left = b.hp - give; if (left > 0) take = hurt(g, b, a, bc, ac, { hpA: left, back: true, luck: 4.5 }) * (1 - kill); }
+  if (!first && can && kill < 1) { const left = b.hp - give; if (left > 0) take = hurt(g, b, a, bc, ac, { hpA: left, back: true, luck: mid }) * (1 - kill); }
   return { give, take, kill };
 }
 
@@ -89,7 +92,7 @@ export function strike(g, a, b) {
   const rounds = [], run = a.run ?? 0, first = strikesFirst(g, a, b, a.c, b.c), can = answers(g, a, b, a.c, b.c) && !muted(g, a, b);
   const swing = (x, y, back) => {
     const w = weapon(x, y); if (!w || x.hp <= 0 || y.hp <= 0) return;
-    const [rate] = critOf(g, x), crit = rate > 0 && rand(g) < rate, luck = Math.floor(rand(g) * (LUCK + 1));
+    const [rate] = critOf(g, x), crit = rate > 0 && rand(g) < rate, [lo, hi] = luckOf(g, x), luck = lo + Math.floor(rand(g) * (hi - lo + 1));
     const dmg = hurt(g, x, y, x.c, y.c, { luck, crit, back, run: back ? 0 : run }), was = y.hp;
     if (w === 'main') x.ammo--;
     y.hp -= dmg; rounds.push({ by: x.id, on: y.id, way: w, dmg, crit, was, hp: y.hp, back });

@@ -79,14 +79,14 @@ export class Duel {
   layout(W, H) { const tall = W / H < 0.9, h = Math.round(tall ? Math.min(H * 0.4, W * 0.8) : Math.min(H * 0.62, W * 0.42)), y = Math.round((H - h) * (tall ? 0.4 : 0.46)); return { x: 0, y, w: W, h, lean: h * 0.16 }; }
 
   // a 打 b。left 说 a 在不在左边。onHp(左边吗, 血) 让界面跟着跳数字
-  async play({ a, b, rounds, left, look, night, onHp = () => {}, onHit = () => {}, sound = () => {}, speed = 1 }) {
+  async play({ a, b, rounds, left, look, night, onHp = () => {}, onHit = () => {}, onOut = () => {}, sound = () => {}, speed = 1 }) {
     const box = this.layout(this.gl.domElement.clientWidth, this.gl.domElement.clientHeight), narrow = box.w / 2 / box.h < 0.95; this.L.wide = this.R.wide = narrow ? 0.66 : 1.12;
     const sa = left ? this.L : this.R, sb = left ? this.R : this.L; sa.owner = a.owner; sb.owner = b.owner; sa.setup(a, look, night); sb.setup(b, look, night);
     this.on = true; this.gone = false; this.speed = speed; this.slide = 0; this.night = night; this.tweens = [];
     for (const s of [sa, sb]) for (const m of s.men) { const x = m.at.x; this.tween(0.5, t => { m.root.position.x = x - s.dir * 2.6 * (1 - t); if (s.k.foot) m.body.position.y = Math.abs(Math.sin(t * 9)) * 0.07 * (1 - t); }, ease); }
-    sound('slide'); await this.tween(0.26, t => { this.slide = t; }, ease); await this.wait(0.3);
-    for (const r of rounds) { const from = r.back ? sb : sa, to = r.back ? sa : sb; await this.fire(from, to, r, onHp, onHit, sound); await this.wait(0.22); }
-    await this.wait(0.34); sound('slide'); await this.tween(0.2, t => { this.slide = 1 - t; }, t => t * t); this.on = false;
+    sound('slide'); await this.tween(0.24, t => { this.slide = t; }, ease); await this.wait(0.2);
+    for (const r of rounds) { const from = r.back ? sb : sa, to = r.back ? sa : sb; await this.fire(from, to, r, onHp, onHit, sound); await this.wait(0.12); }
+    await this.wait(0.3); onOut(); sound('slide'); await this.tween(0.2, t => { this.slide = 1 - t; }, t => t * t); this.on = false;
   }
   end() { this.gone = true; const list = this.tweens.splice(0); list.forEach(w => { w.fn(1); w.done(); }); this.L.fx.clear(); this.R.fx.clear(); }
 

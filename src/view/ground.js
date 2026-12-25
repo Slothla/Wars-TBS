@@ -173,8 +173,13 @@ export class Ground {
   tray() {
     const { w, h, look: L } = this, r = 0.42, y = -0.2, mat = new T.MeshLambertMaterial({ color: L.rim }), box = (a, b, x, z) => { const m = new T.Mesh(new T.BoxGeometry(a, FLOOR * -1 + y + 0.12, b), mat); m.position.set(x, (FLOOR - 0.12 + y) / 2, z); m.castShadow = m.receiveShadow = true; this.group.add(m); };
     box(w + r * 2, r, 0, -h / 2 - r / 2); box(w + r * 2, r, 0, h / 2 + r / 2); box(r, h, -w / 2 - r / 2, 0); box(r, h, w / 2 + r / 2, 0);
-    const label = (n, text, horizontal) => { const k = 40, c = document.createElement('canvas'); c.width = horizontal ? n * k * 1.6 : k; c.height = horizontal ? k : n * k * 1.6; const x = c.getContext('2d'); x.fillStyle = L.rimInk; x.font = `${k * 0.62}px "Slant", system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i < n; i++) { const p = (i + 0.5) * k * 1.6; horizontal ? x.fillText(text(i), p, k / 2) : x.fillText(text(i), k / 2, p); } const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
-    const letters = label(w, i => String.fromCharCode(65 + i % 26), true), numbers = label(h, i => String(i + 1), false), strip = (a, b, map, x, z, turn) => { const g = new T.PlaneGeometry(a, b); g.rotateX(-Math.PI / 2); const m = new T.Mesh(g, new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })); m.position.set(x, y + 0.004, z); this.group.add(m); };
-    strip(w, r * 0.92, letters, 0, h / 2 + r / 2); strip(w, r * 0.92, letters, 0, -h / 2 - r / 2); strip(r * 0.92, h, numbers, -w / 2 - r / 2, 0); strip(r * 0.92, h, numbers, w / 2 + r / 2, 0);
+    const strip = (a, b, x, z) => { const g = new T.PlaneGeometry(a, b); g.rotateX(-Math.PI / 2); const m = new T.Mesh(g, new T.MeshBasicMaterial({ transparent: true, depthWrite: false })); m.position.set(x, y + 0.004, z); this.group.add(m); return m; };
+    this.across = [strip(w, r * 0.92, 0, h / 2 + r / 2), strip(w, r * 0.92, 0, -h / 2 - r / 2)]; this.down = [strip(r * 0.92, h, -w / 2 - r / 2, 0), strip(r * 0.92, h, w / 2 + r / 2, 0)]; const q = this.quarter ?? 0; this.quarter = null; this.face(q);
+  }
+  // 坐标跟着镜头转正：q 是镜头转了几个 90 度
+  face(q) {
+    if (this.quarter === q) return; this.quarter = q; const { w, h, look: L } = this, k = 48, gap = 1.6;
+    const print = (n, text, flat) => { const c = document.createElement('canvas'); c.width = flat ? n * k * gap : k; c.height = flat ? k : n * k * gap; const x = c.getContext('2d'); x.fillStyle = L.rimInk; x.font = `${k * 0.62}px "Slant", system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i < n; i++) { const p = (i + 0.5) * k * gap; x.save(); x.translate(flat ? p : k / 2, flat ? k / 2 : p); x.rotate(-q * Math.PI / 2); x.fillText(text(i), 0, 0); x.restore(); } const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
+    const put = (list, t) => list.forEach(m => { m.material.map?.dispose(); m.material.map = t; m.material.needsUpdate = true; }); put(this.across, print(w, i => String.fromCharCode(65 + i % 26), true)); put(this.down, print(h, i => String(i + 1), false));
   }
 }

@@ -136,7 +136,7 @@ export async function next() {
   const g = S.g, run = ++S.run, p = g.players[g.turn]; S.fast = false; S.board.skip = false; S.sure = false; S.told = '';
   if (g.over) return S.ui.finish();
   if (human(p)) {
-    if (S.me !== p.i) { const many = g.players.filter(human).length > 1; if (many && g.fog && !S.demo) await S.ui.curtain(p); S.me = p.i; settle(); }
+    if (S.me !== p.i) { const many = g.players.filter(human).length > 1; if (many && g.fog && !S.demo) await S.ui.curtain(p); S.me = p.i; S.known = S.knownBy[p.i]; card(null); S.board.point(null); settle(); }
     if (S.g !== g || S.run !== run) return; clear(); refresh(); save(); return;
   }
   S.mode = 'busy'; clear('busy'); refresh(); const brain = think(g, p.ai); let first = true;

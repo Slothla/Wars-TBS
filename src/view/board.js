@@ -252,6 +252,7 @@ export class Board {
     for (let guard = 0, left = run; guard < 40 && left > 0; guard++) { const list = this.tweens.splice(0); let used = left; for (const w of list) { w.t = Math.min(1, w.t + left / w.time); w.fn(w.curve(w.t)); if (w.t >= 1) w.done(); else this.tweens.push(w); } left -= used; }
     this.fx.step(run);
     const k = 1 - Math.exp(-dt * 11); this.now.yaw += (this.goal.yaw - this.now.yaw) * k; for (const f of ['pitch', 'dist', 'x', 'z']) this.now[f] += (this.goal[f] - this.now[f]) * k; if (this.quake) { this.quake *= Math.exp(-dt * 7); if (this.quake < 0.004) this.quake = 0; }
+    this.ground?.face(((Math.round(this.now.yaw / (Math.PI / 2)) % 4) + 4) % 4);
     const slot = Math.floor(this.time / 0.9), z = clamp(0.27 + this.now.dist * 0.0125, 0.34, 0.62);
     for (const o of this.units.values()) { for (const [m, a, v] of o.spin) m.rotation[a] += v * dt; const t = o.tags.length ? o.tags[slot % o.tags.length] : null; o.tag.visible = !!t; if (t) { o.tag.material = badge(...t); o.tag.scale.set(z * 0.82, z * 0.82, 1); } if (o.hp.visible) o.hp.scale.set(z, z, 1); if (o.id === this.hot && !still) o.body.position.y = o.lift + Math.abs(Math.sin(this.time * 5.5)) * 0.07; else if (o.wasHot && o.id !== this.hot) o.body.position.y = o.lift; o.wasHot = o.id === this.hot; }
     if (this.cursor.visible) { const s = still ? 1 : 1 + Math.sin(this.time * 5) * 0.035; this.cursor.scale.set(s, 1, s); }

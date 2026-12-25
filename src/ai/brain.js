@@ -12,18 +12,18 @@ import { UNITS, U, MAIN, SIDE } from '../data/units.js';
 import { ten, terrain, coOf, foes, powersReady, stars, starsNeeded, priceOf, menuAt, LIMIT } from '../rules/game.js';
 import { sees } from '../rules/sight.js';
 import { reach, pathTo, stopAt, stepCost, moveOf, canCarry, canJoin } from '../rules/move.js';
-import { hurt, expect, canHit, farthest, canRoll, inRange } from '../rules/fight.js';
+import { hurt, expect, canHit, farthest, canRoll, inRange, midLuck } from '../rules/fight.js';
 import { dropSpots } from '../rules/play.js';
 
 // 脾气。noise 手抖  build 会不会看对面造什么来造  patience 攒大招的耐心
 // 其余的是权衡用的系数，由 tools/tune.mjs 让它自己跟自己打几千局调出来，手改之前先看看那边
 export const BASE = {
   noise: 0, build: 1, patience: 0.75,
-  fear: 1.28, bold: 1, brave: 1.64, aim: 0.453, focus: 0.375, kill: 0.195, take: 0.379, base: 0.213, thief: 0.683, body: 1233, first: 471,
-  greed: 0.962, foe: 0.411, done: 3.34, begin: 0.158, grab: 1.35, slowly: 0.667,
-  pull: 0.527, match: 0.356, least: 257, star: 0.00439, fix: 0.122, door: 1541,
-  foot: 1.11, more: 0.754, good: 0.954, bad: 1.55, same: 0.76, big: 0.772,
-  t_inf: 1.01, t_at: 0.524, t_recon: 0.473, t_arty: 0.797, t_tank: 3.18, t_flak: 1.28, t_sam: 0.114, t_mlrs: 0.747, t_heavy: 1.45, t_giant: 2.38, t_heli: 0.403, t_jet: 0.452, t_bomber: 0.896, t_ghost: 0.833, t_cruiser: 0.757, t_sub: 0.73, t_ship: 0.929, t_carrier: 0.0661,
+  fear: 1.27, bold: 0.981, brave: 1.88, aim: 0.444, focus: 0.363, kill: 0.181, take: 0.449, base: 0.206, thief: 0.608, body: 1440, first: 434,
+  greed: 0.735, foe: 0.47, done: 3.52, begin: 0.163, grab: 1.6, slowly: 0.683,
+  pull: 0.57, match: 0.38, least: 295, star: 0.00425, fix: 0.162, door: 1540,
+  foot: 1.13, more: 0.793, good: 1.08, bad: 1.74, same: 0.817, big: 0.788,
+  t_inf: 1.15, t_at: 0.679, t_recon: 0.457, t_arty: 0.852, t_tank: 3.47, t_flak: 1.5, t_sam: 0.114, t_mlrs: 0.734, t_heavy: 1.36, t_giant: 2.93, t_heli: 0.396, t_jet: 0.571, t_bomber: 1.06, t_ghost: 0.751, t_cruiser: 0.904, t_sub: 0.689, t_ship: 1.06, t_carrier: 0.0648,
 };
 // 没练过的老系数，留给低难度用
 const GREEN = {
@@ -103,12 +103,12 @@ class Mind {
   }
   // u 站在 c，下回合大概会被打掉几成（0~1）
   risk(u, c) {
-    const g = this.g, k = u.k; let memo = this.expo.get(k.i);
-    if (!memo) this.expo.set(k.i, memo = new Float32Array(g.geo.n).fill(-1));
+    const g = this.g, k = u.k, still = c === u.c && !u.moved, key = still ? k.i + 100 : k.i; let memo = this.expo.get(key);
+    if (!memo) this.expo.set(key, memo = new Float32Array(g.geo.n).fill(-1));
     if (memo[c] < 0) {
-      let keep = 1; const hp = u.hp, was = u.hits; u.hp = 100;
-      for (const [e, z] of this.zone) if (z[c] && canHit(e, u)) keep *= 1 - this.P.aim * hurt(g, e, u, e.c, c, { luck: 4 }) / 100;
-      u.hp = hp; u.hits = was; memo[c] = 1 - keep;
+      let keep = 1; const { hp, hits, moved } = u; u.hp = 100; u.moved = !still;
+      for (const [e, z] of this.zone) if (z[c] && canHit(e, u)) keep *= 1 - this.P.aim * hurt(g, e, u, e.c, c, { luck: midLuck(g, e) }) / 100;
+      u.hp = hp; u.hits = hits; u.moved = moved; memo[c] = 1 - keep;
     }
     return Math.min(1, memo[c] * 100 / Math.max(20, u.hp));
   }
@@ -187,7 +187,6 @@ class Mind {
     if (u.k.kind !== 'air') v += t.star * u.k.cost * this.P.star;
     if (t.make && g.own[c] === this.me.i && !(t.fix === u.k.kind && ten(u.hp) < 7)) v -= this.P.door;      // 别堵自家工厂门
     if (t.make && g.own[c] >= 0 && foes(g, g.own[c], this.me.i)) v += this.P.door;                          // 堵别人家的
-    if (u.c === c && this.me.cos[this.me.on].id === 'bjorn' && !this.me.pow) v += u.k.cost * 0.05;
     return v;
   }
 
@@ -236,7 +235,7 @@ class Mind {
     for (const u of this.mine) if (!u.done && u.k.range) {
       const r = u.k.indirect && !canRoll(g, u) ? { list: [u.c] } : reach(g, u), zone = new Set();
       for (const c of r.list) { const how = c === u.c || !g.grid[c]; if (how) zone.add(c); }
-      for (const e of this.foe) if (canHit(u, e)) { let ok = false; for (const c of g.geo.ring(e.c, u.k.range[0], farthest(g, u))) if (zone.has(c)) { ok = true; break; } if (ok) this.gang.set(e, (this.gang.get(e) ?? 0) + hurt(g, u, e, u.c, e.c, { luck: 4 })); }
+      for (const e of this.foe) if (canHit(u, e)) { let ok = false; for (const c of g.geo.ring(e.c, u.k.range[0], farthest(g, u))) if (zone.has(c)) { ok = true; break; } if (ok) this.gang.set(e, (this.gang.get(e) ?? 0) + hurt(g, u, e, u.c, e.c, { luck: midLuck(g, u) })); }
     }
   }
 }
@@ -445,7 +444,7 @@ function wantPower(m) {
   const fighters = m.mine.filter(u => u.k.range), busy = fighters.filter(u => { const r = u.k.indirect ? [u.c] : reach(g, u).list; return m.foe.some(e => canHit(u, e) && r.some(c => inRange(g, u, c, e.c))); });
   const sum = list => list.reduce((n, u) => n + u.k.cost * u.hp / 100, 0), share = sum(busy) / Math.max(1, sum(fighters)), full = stars(slot) >= starsNeeded(slot, 2);
   const need = lv >= 2 ? 0.3 : 0.55;
-  const miss = m.mine.reduce((n, u) => n + Math.min(lv === 2 ? 40 : 20, 100 - u.hp) / 100 * u.k.cost, 0);
+  const miss = m.mine.reduce((n, u) => n + Math.min(lv === 2 ? 30 : 20, 100 - u.hp) / 100 * u.k.cost, 0);
   const special = {
     liv: () => miss > (lv >= 2 ? 11000 : 7000),
     reynard: () => { const s = g.own.filter((o, c) => o === me.i && terrain(g, c).make && !g.grid[c]).length; return lv >= 2 ? me.funds > 14000 && s >= 2 : m.P.patience < 0.6 && me.funds > 9000 && s >= 2 && share > 0.2; },

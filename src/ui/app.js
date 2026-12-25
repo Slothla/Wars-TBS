@@ -18,11 +18,13 @@ try {
   S.applyNight = () => { const n = isNight(); document.documentElement.toggleAttribute('data-night', n); if (n !== S.board.night) { S.board.setLook(n); if (S.g) S.board.sync(S.g, u => S.board.units.has(u.id)); } };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', S.applyNight); new MutationObserver(S.applyNight).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   listen($('view'));
-  let last = performance.now(), idle = 0, lastSize = '';
+  let last = performance.now(), lastSize = '', slow = 0, count = 0;
   const frame = now => {
     requestAnimationFrame(frame); const gap = (now - last) / 1000; if (S.freeze) { last = now; return; }
     // 没动静的时候 30 帧就够，省电
     const calm = !S.board.busy && !S.duel.on && Math.abs(S.board.goal.yaw - S.board.now.yaw) + Math.abs(S.board.goal.x - S.board.now.x) + Math.abs(S.board.goal.z - S.board.now.z) + Math.abs(S.board.goal.dist - S.board.now.dist) < 0.01; if (calm && gap < 0.03) return; last = now; const dt = Math.min(0.05, gap);
+    // 机器跑不动就降清晰度：连着 40 帧都慢，像素比往下调一档
+    if (!calm && gap < 0.25) { slow += gap; if (++count >= 40) { const q = S.board.gl.getPixelRatio(); if (slow / count > 0.036 && q > 1) { S.board.gl.setPixelRatio(q > 1.5 ? 1.5 : 1); S.board.canvas.width = 0; } slow = count = 0; } }
     const size = innerWidth + 'x' + innerHeight + $('foot').offsetHeight + $('top').offsetHeight; if (size !== lastSize) { lastSize = size; pads(); if (S.g) S.board.fit(); }
     if (S.demo && $('sheet').hidden) S.board.goal.yaw += dt * 0.035;
     S.board.update(dt); S.duel.update(dt); S.board.render(); S.duel.render(); if (!$('acts').hidden || !$('odds').hidden) place();
