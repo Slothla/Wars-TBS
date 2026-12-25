@@ -4,6 +4,7 @@ import { TERRAIN, T as K } from '../data/terrain.js';
 import { ARMIES } from '../data/armies.js';
 import { Ground, SHARED, patch, WATER, RIM, inked } from './ground.js';
 import { prop } from './props.js';
+import { supply } from '../rules/move.js';
 import { piece } from './kit.js';
 import { model, FLY, SPIN, FLOAT } from './models.js';
 import { Fx } from './fx.js';
@@ -137,7 +138,8 @@ export class Board {
   dress(o, u, more = {}) {
     this.health(o, more.hp ?? u.hp);
     const mine = more.mine ?? true, done = u.done && u.p === this.g.turn, mat = u.hide ? (done ? this.mats.hideDone : this.mats.hide) : done ? this.mats.done : this.mats.live; for (const m of Object.values(o.parts)) { m.material = mat; m.castShadow = !u.hide; }
-    o.tags = []; if (this.g.cap[u.c] > 0 && u.k.foot) o.tags.push(['占', 'lit', ARMIES[u.p].deep]); if (u.load?.length) o.tags.push(['载', 'dark', '#eef1f1']); if (u.hide) o.tags.push([u.k.kind === 'sea' ? '潜' : '隐', 'lit', '#3d5a80']); if (mine && u.fuel <= u.k.fuel * 0.25) o.tags.push(['油', 'dark', '#f0b429']); if (mine && u.k.ammo && u.ammo <= Math.floor(u.k.ammo * 0.25)) o.tags.push(['弹', 'dark', '#f0b429']);
+    o.tags = []; if (this.g.cap[u.c] > 0 && u.k.foot) o.tags.push(['占', 'lit', ARMIES[u.p].deep]); if (u.load?.length) o.tags.push(['载', 'dark', '#eef1f1']); if (u.hide) o.tags.push([u.k.kind === 'sea' ? '潜' : '隐', 'lit', '#3d5a80']); 
+    if (mine) { const s = supply(this.g, u); for (const [t, n] of [['油', s.fuel], ['弹', s.ammo]]) if (n) o.tags.push(n === 2 ? [t, 'lit', '#c8321f'] : [t, 'dark', '#f0b429']); }      // 黄的快没了，红的见底了
     this.dirty = true;
   }
   get(id) { return this.units.get(id); }

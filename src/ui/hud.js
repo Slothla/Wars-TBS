@@ -5,7 +5,7 @@ import { ARMIES } from '../data/armies.js';
 import { CO, COS } from '../data/cos.js';
 import { TERRAIN, CAPTURE, T } from '../data/terrain.js';
 import { terrain, ten, powersReady, incomeOf, holds, stars, starsNeeded } from '../rules/game.js';
-import { moveOf } from '../rules/move.js';
+import { moveOf, supply } from '../rules/move.js';
 import { LEVEL_NAME } from '../ai/brain.js';
 
 export const say = (text, ms = 1900) => { const n = $('toast'); n.textContent = text; n.hidden = !text; clearTimeout(say.t); if (text && ms) say.t = setTimeout(() => { n.hidden = true; }, ms); };
@@ -41,7 +41,7 @@ export function buttons() {
     list.push(el('button', { class: `btn tog${S.danger ? ' on' : ''}`, 'aria-pressed': String(S.danger), title: '敌人下回合打得到哪里（V）', onclick: S.ui.danger }, '威胁'), el('button', { class: 'btn', disabled: !idle || !left, title: '跳到下一队没动的（N）', onclick: S.ui.next }, '下一队', el('small', {}, left)));
   } else if (!g.over) list.push(el('button', { class: `btn tog${S.fast ? ' on' : ''}`, onclick: () => { S.fast = !S.fast; S.board.skip = S.fast; S.duel.end?.(); buttons(); } }, S.fast ? '跳过中' : '跳过对方回合'));
   list.push(el('button', { class: 'btn', title: '菜单（M）', onclick: S.ui.menu }, '菜单'));
-  if (mine) { if (p.cos.length > 1 && !p.pow) list.push(el('button', { class: 'btn', disabled: !idle, onclick: () => S.ui.end(true) }, `换${CO[p.cos[1 - p.on].id].name}并结束`)); list.push(el('button', { class: 'btn go', disabled: !idle, title: '结束回合（E）', onclick: () => S.ui.end(false) }, S.sure ? `还有 ${left} 队没动，确定？` : p.duo === 1 ? '换手再来一轮' : '结束回合')); }
+  if (mine) { if (p.cos.length > 1 && !p.pow) list.push(el('button', { class: 'btn', disabled: !idle, onclick: () => S.ui.end(true) }, S.sure?.swap ? S.sure.text : `换${CO[p.cos[1 - p.on].id].name}并结束`)); list.push(el('button', { class: 'btn go', disabled: !idle, title: '结束回合（E）', onclick: () => S.ui.end(false) }, S.sure && !S.sure.swap ? S.sure.text : p.duo === 1 ? '换手再来一轮' : '结束回合')); }
   box.replaceChildren(...list);
 }
 
@@ -50,15 +50,15 @@ export function card(c) {
   const g = S.g, box = $('card'); S.at = c; if (!g || c === null || c === undefined || c < 0) { box.hidden = true; return; }
   const t = terrain(g, c), u = g.grid[c] && seen(g.grid[c]) ? g.grid[c] : null, own = S.known[c], where = `${String.fromCharCode(65 + c % g.map.w)}${((c / g.map.w) | 0) + 1}`, parts = [];
   if (u) {
-    const a = ARMIES[u.p], low = u.fuel <= u.k.fuel * 0.25;
-    parts.push(paintArmy(el('button', { class: 'uc', onclick: () => S.ui.unit(u.k.id, u) }, el('img', { src: S.board.snap(u.k.id, u.p), alt: '' }), el('span', {}, el('b', {}, u.k.name), el('span', { class: 'nums' }, el('span', {}, '耐久 ', el('strong', {}, ten(u.hp))), el('span', {}, '移动 ', el('strong', {}, moveOf(g, u))), el('span', { class: low ? 'low' : '' }, '油 ', el('strong', {}, u.fuel)), u.k.ammo ? el('span', { class: u.ammo <= u.k.ammo * 0.25 ? 'low' : '' }, '弹 ', el('strong', {}, u.ammo)) : null), u.load?.length ? el('span', { class: 'nums' }, `车上：${u.load.map(x => x.k.name).join('、')}`) : null)), u.p));
+    const a = ARMIES[u.p], s = supply(g, u);
+    parts.push(paintArmy(el('button', { class: 'uc', onclick: () => S.ui.unit(u.k.id, u) }, el('img', { src: S.board.snap(u.k.id, u.p), alt: '' }), el('span', {}, el('b', {}, u.k.name), el('span', { class: 'nums' }, el('span', {}, '耐久 ', el('strong', {}, ten(u.hp))), el('span', {}, '移动 ', el('strong', {}, moveOf(g, u))), el('span', { class: s.fuel ? 'low' : '' }, '油 ', el('strong', {}, u.fuel)), u.k.ammo ? el('span', { class: s.ammo ? 'low' : '' }, '弹 ', el('strong', {}, u.ammo)) : null), u.load?.length ? el('span', { class: 'nums' }, `车上：${u.load.map(x => x.k.name).join('、')}`) : null)), u.p));
   }
   parts.push(el('div', { class: 'tc' }, el('b', {}, t.name), el('span', { class: 'at' }, where), shield(t.star), el('span', { class: 'note' }, g.cap[c] ? `占领进度 ${g.cap[c]} / ${CAPTURE}` : t.hold ? (own >= 0 ? `归${ARMIES[own].name}，${t.say}` : `没人占，${t.say}`) : t.say)));
   box.replaceChildren(...parts); box.hidden = false;
 }
 
 // ── 飘字、横幅、开招特写 ──
-export function pop(c, text, kind = '') { if (S.fast) return; const at = S.board.screen(c), box = $('pops'); if (box.childElementCount > 14) return; const n = el('b', { class: kind }, text); n.style.left = `${at[0]}px`; n.style.top = `${at[1]}px`; box.append(n); setTimeout(() => n.remove(), 1000); }
+export function pop(c, text, kind = '', ms = 1000) { if (S.fast) return; const at = S.board.screen(c), box = $('pops'); if (box.childElementCount > 14) return; const n = el('b', { class: kind }, text); n.style.left = `${at[0]}px`; n.style.top = `${at[1]}px`; n.style.animationDuration = `${ms}ms`; box.append(n); setTimeout(() => n.remove(), ms); }
 const rest = ms => new Promise(r => setTimeout(r, S.fast ? 0 : ms));
 let breakNow = null; export const hurry = () => { breakNow?.(); };
 const hold = ms => (S.fast ? Promise.resolve() : Promise.race([rest(ms), new Promise(r => { breakNow = r; })]));

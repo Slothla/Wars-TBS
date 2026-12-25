@@ -31,7 +31,7 @@ export function title() {
 }
 const clearUi = () => { for (const id of ['acts', 'odds', 'card', 'duel', 'banner', 'cutin']) $(id).hidden = true; $('pops').replaceChildren(); delete $('app').dataset.fight; say(''); };
 function demo() { S.demo = true; S.watch = true; S.me = 0; S.fast = false; const g = load(structuredClone(DEMO)); g.players.forEach(p => { p.ai = 'normal'; }); enter(g); S.board.now.yaw = S.board.goal.yaw += 0.5; next(); }
-function enter(g) { S.g = g; S.eye = null; S.knownBy = g.players.map(() => [...g.own]); S.known = S.knownBy[S.me]; S.board.skip = false; S.duel.on = false; S.board.mine = S.demo || S.watch ? -1 : g.own.findIndex((o, c) => o === S.me && TERRAIN[g.t[c]].id === 'hq'); S.board.setGame(g); learn(); refresh(); pads(); S.board.fit(); S.board.home(true); settle(); refresh(); S.at = null; card(null); S.danger = false; clear(); if (S.demo) { S.board.goal.pitch = 0.74; S.board.goal.dist = S.board.base * 0.86; S.board.now = { ...S.board.goal }; } }
+function enter(g) { S.g = g; S.eye = null; S.low = new Map(); S.knownBy = g.players.map(() => [...g.own]); S.known = S.knownBy[S.me]; S.board.skip = false; S.duel.on = false; S.board.mine = S.demo || S.watch ? -1 : g.own.findIndex((o, c) => o === S.me && TERRAIN[g.t[c]].id === 'hq'); S.board.setGame(g); learn(); refresh(); pads(); S.board.fit(); S.board.home(true); settle(); refresh(); S.at = null; card(null); S.danger = false; clear(); if (S.demo) { S.board.goal.pitch = 0.74; S.board.goal.dist = S.board.base * 0.86; S.board.now = { ...S.board.goal }; } }
 function open(g, me) { S.demo = false; $('title').hidden = true; $('end').hidden = true; $('sheet').hidden = true; $('app').dataset.screen = 'play'; S.me = me; S.watch = !g.players.some(p => !p.ai); enter(g); if (S.board.mine >= 0 && (innerWidth <= 820 || innerHeight <= 520 || matchMedia('(pointer: coarse)').matches)) S.board.close(S.board.mine); }
 export function resume(s = readSave()) { if (!s) return title(); S.run++; open(s.g, s.me); say('接着上次打'); if (S.g.over) return finish(); next(); }
 async function start(conf) {
@@ -86,7 +86,7 @@ export function settings() {
 
 // ── 图鉴 ──
 const HELP = [
-  ['怎么玩', ['点自己的部队，蓝色是能走的格子，浅红是走过去能打到的范围。', '点一个蓝格子出菜单；直接点红格子里的敌人，会自动挑个好位置，给你看预测。', '点空工厂造兵。步兵和火箭兵能占据点，满耐久两回合拿下一座。', '点敌人看它的活动范围，右下角“威胁”一次看全部。']],
+  ['怎么玩', ['点自己的部队，蓝色是能走的格子，浅红是走过去能打到的范围。', '点一个蓝格子出菜单；直接点红格子里的敌人，会自动挑个好位置，给你看预测。', '点空工厂造兵。步兵和火箭兵能占据点，满耐久两回合拿下一座。', '点敌人看它的活动范围，右下角“威胁”一次看全部。', '部队角上的“弹”“油”：黄牌子是快没了，红牌子是见底了。停在自家城市、机场、港口过夜，或者挨着补给车，第二天一早补满。飞机军舰没油会坠毁、沉没。']],
   ['跟高战一样的', ['同一套地形星、反击、补给、合流、战雾和指挥官能量，一颗星也是 9,000。', '间接部队动了就不能打，挨打不还手。', '占掉司令部，或者把对方打光，就赢了。']],
   ['跟高战不一样的', ['每天开始自动攒半颗星，第一次开招能早两三天。', '先动手的占便宜，所以后手开局多送兵。不想送，开战页能关。']],
   ['火纹玩家要注意', ['部队没有名字也不会升级，死了再造，别心疼。', '耐久越低打得越轻，先手开火特别占便宜。', '兵种全阵营一样，差别只在指挥官。']],

@@ -10,7 +10,7 @@ import { CO } from '../data/cos.js';
 import { TERRAIN, T, CAPTURE, SILO } from '../data/terrain.js';
 import { play } from '../rules/play.js';
 import { dropSpots } from '../rules/play.js';
-import { reach, pathTo, stopAt, stepCost, moveOf } from '../rules/move.js';
+import { reach, pathTo, stopAt, stepCost, moveOf, supply } from '../rules/move.js';
 import { canHit, canRoll, farthest, forecast, inRange, starsAt } from '../rules/fight.js';
 import { menuAt, terrain, ten, coOf, foes, powersReady } from '../rules/game.js';
 import { LEVEL_NAME, think } from '../ai/brain.js';
@@ -88,7 +88,7 @@ function offer(list) {
 }
 // 电脑上菜单贴着部队，手机上固定在下面
 export function place() {
-  for (const id of ['acts', 'odds']) { const box = $(id); if (box.hidden || !S.g) continue; if (innerWidth <= 820) { box.style.left = box.style.top = ''; continue; } const c = id === 'odds' && S.target ? S.target.c : S.mode === 'launch' ? S.shotAt : S.dest; if (c === null || c === undefined) continue; const [x, y] = S.board.screen(c, 0.4), w = box.offsetWidth, h = box.offsetHeight, right = x + 56 + w < innerWidth - 10; box.style.left = `${right ? x + 56 : Math.max(10, x - 56 - w)}px`; box.style.top = `${Math.max($('top').offsetHeight + 8, Math.min(innerHeight - h - 74, y - h / 2))}px`; }
+  for (const id of ['acts', 'odds']) { const box = $(id); if (box.hidden || !S.g) continue; if (innerWidth <= 820) { box.style.left = box.style.top = ''; continue; } const c = id === 'odds' && S.target ? S.target.c : S.mode === 'launch' ? S.shotAt : S.dest; if (c === null || c === undefined) continue; const [x, y] = S.board.screen(c, 0.4), w = box.offsetWidth, h = box.offsetHeight, right = x + 56 + w < innerWidth - 10; box.style.left = `${right ? x + 56 : Math.max(10, x - 56 - w)}px`; box.style.top = `${Math.max(Math.min($('top').offsetHeight + 8, innerHeight - h - 6), Math.min(innerHeight - h - 74, y - h / 2))}px`; }
 }
 export function menu() {
   const g = S.g, u = S.sel, c = S.dest, how = S.stops.get(c), list = [], t = terrain(g, c), host = g.grid[c]; S.mode = 'menu'; S.target = null; S.drops = [];
@@ -121,20 +121,34 @@ function aimAt(list, e) {
 const span = ([a, b]) => (a === b ? `${a}` : `${a}~${b}`);
 function odds(e) {
   const g = S.g, u = S.sel, f = forecast(g, u, e, S.dest), box = $('odds'), col = (x, p, hp, after, stars, dmg, crit, title) => paintArmy(el('div', { class: 'who' }, el('img', { src: S.board.snap(x.k.id, p), alt: '' }), el('b', {}, x.k.name), el('span', { class: 'to' }, el('i', {}, hp), el('em', {}, '→'), el('strong', { class: after[1] <= 0 ? 'dead' : '' }, after[1] <= 0 ? '击毁' : span(after))), el('span', { class: 'dm' }, title, ' ', el('strong', {}, dmg ? `${span(dmg)}%` : '无')), crit > 0 && dmg ? el('small', {}, `暴击 ${Math.round(crit * 100)}%`) : null, shield(stars)), p);
-  box.replaceChildren(...[el('div', { class: 'vs' }, col(u, u.p, ten(u.hp), f.me, starsAt(g, u, S.dest), f.hit, f.crit[0], '打出'), col(e, e.p, ten(e.hp), f.foe, starsAt(g, e, e.c), f.back, f.critBack[0], f.first ? '先手' : '反击')), f.first ? el('p', { class: 'warn' }, '小心，对方会抢先开火') : null, f.way === 'side' && u.k.main ? el('p', { class: 'note' }, u.ammo ? `用${u.k.side}，不耗弹药` : `主武器没弹药了，用${u.k.side}`) : null, el('div', { class: 'row' }, el('button', { class: 'btn main', onclick: fire }, '开火'), el('button', { class: 'btn', onclick: back }, '取消'))].filter(Boolean));
+  box.replaceChildren(...[el('div', { class: 'vs' }, col(u, u.p, ten(u.hp), f.me, starsAt(g, u, S.dest), f.hit, f.crit[0], '打出'), col(e, e.p, ten(e.hp), f.foe, starsAt(g, e, e.c), f.back, f.critBack[0], f.first ? '先手' : '反击')), f.first ? el('p', { class: 'warn' }, '小心，对方会抢先开火') : null, f.way === 'side' && u.k.main ? el('p', { class: 'note' }, u.ammo ? `用${u.k.side}，不耗弹药` : `主武器没弹药了，用${u.k.side}`) : null, f.way === 'main' && u.ammo - 1 <= Math.ceil(u.k.ammo / 3) ? el('p', { class: 'note' }, u.ammo > 1 ? `打完还剩 ${u.ammo - 1} 发` : '这是最后一发') : null, el('div', { class: 'row' }, el('button', { class: 'btn main', onclick: fire }, '开火'), el('button', { class: 'btn', onclick: back }, '取消'))].filter(Boolean));
   box.hidden = false; place();
 }
 function fire() { const e = S.target; if (e) send({ then: 'hit', at: e.id }); }
+
+// ── 弹药和油的提醒 ──
+const spot = c => `${String.fromCharCode(65 + c % S.g.map.w)}${((c / S.g.map.w) | 0) + 1}`, falling = () => S.g.units.filter(u => u.p === S.me && supply(S.g, u).fall);
+const fate = list => (list.every(u => u.k.kind === 'air') ? '坠毁' : list.every(u => u.k.kind === 'sea') ? '沉没' : '报销');
+// 刚跌过线的飘一行字，别等见了底才说。明早要掉下来的，每天开头都念一遍
+function nag(morning) {
+  for (const u of S.g.units) {
+    if (u.p !== S.me) continue; const s = supply(S.g, u), was = S.low.get(u.id), text = []; S.low.set(u.id, s); if (!was) continue;                     // 头一回见，先记着
+    if (s.ammo > was.ammo) text.push(u.ammo ? `弹药剩 ${u.ammo} 发` : '弹药打光了'); if (s.fuel > was.fuel) text.push(s.days ? `油只够跑 ${s.days} 天` : '油见底了');
+    if (text.length) pop(u.c, text.join('，'), 'bad', 2000);
+  }
+  const list = morning ? falling() : []; if (list.length) { sound('alert'); say(`${list.length > 3 ? `${list.length} 队飞机军舰` : list.map(u => `${u.k.name}（${spot(u.c)}）`).join('、')}今天不加油，明早就${fate(list)}`, 6000); }
+}
 
 // ── 下命令 ──
 async function send(more) { const u = S.sel, path = S.path; await order({ do: 'go', u: u.id, path, ...more }); }
 export async function order(cmd) {
   const g = S.g; clear('busy'); say(''); S.board.point(null); let ev; try { ev = play(g, cmd); } catch (e) { sound('no'); say(e.message); settle(); clear(); return; }
-  save(); await show(ev); if (S.g !== g) return; if (g.over) return S.ui.finish(); if (cmd.do === 'end' || g.players[g.turn].out || g.turn !== S.me) return next(); clear(); const p = g.players[g.turn], r = powersReady(p); if (r.length && r.join() !== S.told) { S.told = r.join(); sound('ready'); } plates();
+  save(); await show(ev); if (S.g !== g) return; if (g.over) return S.ui.finish(); if (cmd.do === 'end' || g.players[g.turn].out || g.turn !== S.me) return next(); clear(); nag(); const p = g.players[g.turn], r = powersReady(p); if (r.length && r.join() !== S.told) { S.told = r.join(); sound('ready'); } plates();
 }
 export function end(swap) {
   if (!myTurn() || S.mode === 'busy') return; if (S.sel) clear(); const g = S.g, left = g.units.filter(u => u.p === S.me && !u.done).length;
-  if (left && !S.sure && !swap) { S.sure = true; sound('tap'); buttons(); clearTimeout(end.t); end.t = setTimeout(() => { S.sure = false; buttons(); }, 2600); return; } S.sure = false; S.told = ''; order({ do: 'end', swap });
+  const lost = falling(), ask = lost.length ? `${lost.length > 1 ? `${lost.length} 队` : lost[0].k.name}明早会${fate(lost)}，确定？` : left && !swap ? `还有 ${left} 队没动，确定？` : '';
+  if (ask && (!S.sure || S.sure.swap !== !!swap)) { S.sure = { text: ask, swap: !!swap }; sound('tap'); buttons(); clearTimeout(end.t); end.t = setTimeout(() => { S.sure = false; buttons(); }, lost.length ? 4500 : 2600); return; } S.sure = false; S.told = ''; order({ do: 'end', swap });
 }
 // 选着部队也能直接开招，开完接着选它，范围按招重算
 export async function cast(lv) { if (!myTurn() || S.mode === 'busy') return; const g = S.g, u = S.sel; sound('tap'); await order({ do: 'power', lv }); if (u && S.g === g && S.mode === 'idle' && myTurn() && g.by.get(u.id) === u && !u.done) pick(u, true); }
@@ -159,7 +173,7 @@ export async function next() {
   if (human(p)) {
     const eye = S.eye; S.eye = null; if (eye && eye.hand === S.board.hand && eye.me === p.i) { const { yaw, pitch, dist, x, z } = eye; Object.assign(S.board.goal, { yaw, pitch, dist, x, z }); }   // 镜头跟着敌人跑了一圈，送回你刚才看的地方。中途自己拖过就不动
     if (S.me !== p.i) { const many = g.players.filter(human).length > 1; if (many && g.fog && !S.demo) await S.ui.curtain(p); S.me = p.i; S.known = S.knownBy[p.i]; card(null); S.board.point(null); settle(); }
-    if (S.g !== g || S.run !== run) return; clear(); refresh(); save(); const ready = powersReady(p); if (ready.length) { S.told = ready.join(); sound('ready'); } return;
+    if (S.g !== g || S.run !== run) return; clear(); refresh(); save(); const ready = powersReady(p); if (ready.length) { S.told = ready.join(); sound('ready'); } nag(true); return;
   }
   S.eye ??= { ...S.board.goal, hand: S.board.hand, me: S.me }; S.mode = 'busy'; clear('busy'); refresh(); const alive = () => S.g === g && S.run === run;
   await new Promise(r => setTimeout(r, 60)); if (!alive()) return; const level = await muse(g, p.ai, alive); if (!alive()) return; const brain = think(g, level); let first = true;

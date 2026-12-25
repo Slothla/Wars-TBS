@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, dump, load, clone, ten, stars, starsNeeded, powersReady, priceOf, menuAt, make, put, holds, incomeOf } from '../src/rules/game.js';
 import { play, begin, dropSpots } from '../src/rules/play.js';
-import { reach, pathTo, stopAt, moveOf } from '../src/rules/move.js';
+import { reach, pathTo, stopAt, moveOf, supply } from '../src/rules/move.js';
 import { forecast, expect, hurt, canHit, farthest, inRange } from '../src/rules/fight.js';
 import { view, sees } from '../src/rules/sight.js';
 import { COS, CO, STAR } from '../src/data/cos.js';
@@ -218,4 +218,14 @@ test('噩梦推演：不动真局面，同一个局面每次选一样；看不�
   const t = table(g); assert.ok(t.units.every(u => u.p === 0 || g.players[0].mem[u.id] || sees(g, mine, g.by.get(u.id))), '推演里摆了没见过的敌人'); assert.notEqual(t.rng, g.rng); assert.equal(t.players[1].funds, 0); assert.equal(t.players[1].had, false);
   // 明着打的局：能赢就赢，别为了多打掉几个放跑司令部
   const w = start(); calm(w); add(w, 'inf', 0, 11, 6); w.cap[at(w, 11, 6)] = 10; for (const c of think(w, 'nightmare')) { play(w, c); if (w.over) break; } assert.equal(w.over?.team, 0);
+});
+
+test('弹药和油：快没了先说，见底另算；说明早要坠毁的，第二天真的坠毁，一个不多一个不少', () => {
+  const g = start(); calm(g); const ammo = (kind, n) => supply(g, { ...make(g, kind, 0, at(g, 3, 3)), ammo: n }).ammo;
+  assert.deepEqual([3, 2, 1, 0].map(n => ammo('at', n)), [0, 0, 1, 2], '火箭兵剩一发就得提醒'); assert.deepEqual([9, 4, 3, 1, 0].map(n => ammo('tank', n)), [0, 0, 1, 1, 2]); assert.deepEqual([6, 3, 2, 0].map(n => ammo('giant', n)), [0, 0, 1, 2]); assert.equal(ammo('inf', 0), 0, '步兵本来就没有主武器');
+  const fuel = (kind, n) => { const s = supply(g, { ...make(g, kind, 0, at(g, 3, 3)), fuel: n }); return [s.fuel, s.days]; };
+  assert.deepEqual(fuel('tank', 18), [0, 3]); assert.deepEqual(fuel('tank', 17), [1, 2]); assert.deepEqual(fuel('tank', 5), [2, 0]); assert.deepEqual(fuel('jet', 41), [1, 2]); assert.deepEqual(fuel('jet', 13), [2, 0]);
+  for (const co of ['liv', 'heron']) { const h = start(co, 'liv'); calm(h); let i = 0; for (const kind of ['jet', 'bomber', 'heli', 'ghost']) for (const f of [0, 1, 2, 3, 5, 6, 8, 9]) { const c = 14 + i++; if (h.grid[c]) continue; const u = make(h, kind, 0, c); u.fuel = f; u.hide = kind === 'ghost' && f % 2 === 1; put(h, u); }
+    h.own[at(h, 6, 3)] = 0; h.t[at(h, 6, 3)] = T.airport; add(h, 'apc', 0, 9, 2); const say = h.units.filter(u => u.p === 0 && supply(h, u).fall).map(u => u.id).sort(), all = h.units.filter(u => u.p === 0).map(u => u.id); assert.ok(say.length > 5);
+    flip(h); flip(h); assert.deepEqual(all.filter(id => !h.by.has(id)).sort(), say, co); }
 });

@@ -13,7 +13,7 @@ import { U } from '../data/units.js';
 import { DRIP } from '../data/cos.js';
 import { ten, terrain, coOf, make, put, lift, powersReady, price1, starsNeeded, priceOf, menuAt, incomeOf, LIMIT, armyValue } from './game.js';
 import { sees } from './sight.js';
-import { moveOf, stepCost, canCarry, canJoin } from './move.js';
+import { moveOf, stepCost, canCarry, canJoin, burnOf, fed } from './move.js';
 import { strike, canHit, inRange, canRoll } from './fight.js';
 
 const no = why => { throw Error(why); };
@@ -223,8 +223,8 @@ function dawn(g, ev) {
   for (const u of [...g.units]) {
     if (u.p !== p.i) continue;
     const home = g.own[u.c] === p.i && terrain(g, u.c).fix === u.k.kind;
-    if (home || g.geo.nb[u.c].some(c => g.grid[c]?.p === p.i && g.grid[c].k.supply)) refill(u);
-    else { u.fuel = Math.max(0, u.fuel - (u.hide ? u.k.hide.burn : co.noburn?.(u.k) ? 0 : u.k.burn)); if (!u.fuel && u.k.burn) { crash.push(u); continue; } }
+    if (fed(g, u)) refill(u);
+    else { u.fuel = Math.max(0, u.fuel - burnOf(g, u)); if (!u.fuel && u.k.burn) { crash.push(u); continue; } }
     if (u.k.id === 'carrier' || u.k.id === 'cruiser') u.load.forEach(refill);
     if (home && u.hp < 100) {
       let k = 0; const was = u.hp;
