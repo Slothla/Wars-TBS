@@ -16,10 +16,12 @@ import { hurt, expect, canHit, farthest, canRoll, inRange, midLuck } from '../ru
 import { dropSpots } from '../rules/play.js';
 
 // 脾气。noise 手抖  build 会不会看对面造什么来造  patience 攒大招的耐心
+// cage 怕贵家伙被围死，老兵以下是 0
 // 其余的是权衡用的系数，由 tools/tune.mjs 让它自己跟自己打几千局调出来，手改之前先看看那边
 export const BASE = {
   noise: 0, build: 1, patience: 0.75,
   fear: 1.27, bold: 0.981, brave: 1.88, aim: 0.444, focus: 0.363, kill: 0.181, take: 0.449, base: 0.206, thief: 0.608, body: 1440, first: 434,
+  cage: 0.1,
   greed: 0.735, foe: 0.47, done: 3.52, begin: 0.163, grab: 1.6, slowly: 0.683,
   pull: 0.57, match: 0.38, least: 295, star: 0.00425, fix: 0.162, door: 1540,
   foot: 1.13, more: 0.793, good: 1.08, bad: 1.74, same: 0.817, big: 0.788,
@@ -29,6 +31,7 @@ export const BASE = {
 const GREEN = {
   noise: 0, build: 1, patience: 0.75,
   fear: 0.8, bold: 0.4, brave: 1.1, aim: 0.55, focus: 0.36, kill: 0.35, take: 0.95, base: 0.35, thief: 0.8, body: 900, first: 400,
+  cage: 0,
   greed: 1.15, foe: 1.45, done: 1.25, begin: 0.4, grab: 0.5, slowly: 0.84,
   pull: 0.82, match: 0.55, least: 250, star: 0.006, fix: 0.11, door: 1800,
   foot: 0.55, more: 0.25, good: 1.7, bad: 0.75, same: 0.95, big: 0.9,
@@ -91,13 +94,14 @@ class Mind {
   }
   // 敌人下回合打得到哪些格子
   zones() {
-    const g = this.g, G = g.geo; this.zone = [];
+    const g = this.g, G = g.geo; this.zone = []; const step = this.step = new Uint8Array(G.n);     // step 下回合有几队敌人站得过来
     for (const e of [...this.foe, ...this.ghosts]) {
+      const walk = e.ghost || (!this.P.cage && (!e.k.range || e.k.indirect)) ? null : reach(g, e); if (walk && this.P.cage) for (const c of walk.list) if (!g.grid[c] || g.grid[c] === e) step[c]++;
       if (!e.k.range) continue;
       const z = new Uint8Array(G.n);
       if (e.k.indirect) for (const c of G.ring(e.c, e.k.range[0], farthest(g, e))) z[c] = 1;
       else if (e.ghost) for (const c of G.ring(e.c, 0, e.k.move + 1)) z[c] = 1;
-      else for (const c of reach(g, e).list) { const o = g.grid[c]; if (!o || o === e || o.p === this.me.i) for (const n of G.nb[c]) z[n] = 1; }
+      else for (const c of walk.list) { const o = g.grid[c]; if (!o || o === e || o.p === this.me.i) for (const n of G.nb[c]) z[n] = 1; }
       this.zone.push([e, z]);
     }
     this.expo = new Map();
@@ -119,7 +123,24 @@ class Mind {
   fear(u, c) {
     if (!this.P.fear) return 0;
     const f = this.F[c], e = this.E[c], brave = f / (f + e + 1);
-    return this.P.fear * this.mood * Math.max(0.1, 1.55 - this.P.brave * brave) * this.risk(u, c) * u.k.cost * u.hp / 100;
+    return this.mood * Math.max(0.1, 1.55 - this.P.brave * brave) * u.k.cost * (this.P.fear * this.risk(u, c) * u.hp / 100 + (this.P.cage && this.boxed(u, c) ? this.P.cage : 0));
+  }
+  // u 停在 c，下回合会不会被围得出不去：每个出口要么已经站着敌人，要么敌人走得过来，而且来的人够堵
+  boxed(u, c) {
+    if (u.k.cost < 14000) return false;                                                                     // 便宜的围了就围了
+    const g = this.g, me = this.me.i; let need = 0, most = 0;
+    for (const n of g.geo.nb[c]) {
+      if (!stepCost(u.k.walk, g.t[n])) continue; let o = g.grid[n]; if (o && foes(g, o.p, me) && !sees(g, this.team, o)) o = null;      // 看不见的不能当成知道
+      if (o && o !== u) { if (foes(g, o.p, me)) continue; return false; }                                  // 自己人站着的能穿过去
+      if (!this.step[n]) return false; need++; if (this.step[n] > most) most = this.step[n];
+    }
+    return most >= need;
+  }
+  // u 站到 c，是不是给旁边快被围死的贵家伙留了条路（自己人站着的格子能穿过去）
+  guard(u, c) {
+    const g = this.g; let v = 0;
+    for (const n of g.geo.nb[c]) { const w = g.grid[n]; if (w && w !== u && w.p === this.me.i && w.k.cost >= 14000 && stepCost(w.k.walk, g.t[c]) && this.boxed(w, n)) v += w.k.cost; }
+    return v;
   }
 
   propValue(c) {
@@ -171,7 +192,7 @@ class Mind {
       if (u.k.foot) for (const c of enemyHq) list.push([c, 1500, 0]);
       // 残血回家修，没油回家加
       const hurtBy = 10 - ten(u.hp), dry = u.k.burn && u.fuel < 12 + u.k.burn * 3, empty = u.k.ammo && !u.ammo && !SIDE[u.k.i].some(x => x);
-      if (hurtBy >= 4 || dry || empty) for (let c = 0; c < G.n; c++) if (g.own[c] === me.i && terrain(g, c).fix === u.k.kind && (!g.grid[c] || g.grid[c] === u)) list.push([c, (hurtBy >= 4 ? hurtBy * u.k.cost * this.P.fix : 0) + (dry ? u.k.cost * 3 : 0) + (empty ? u.k.cost * 0.6 : 0), 0]);
+      if (hurtBy >= 4 || dry || empty) for (let c = 0; c < G.n; c++) if (g.own[c] === me.i && terrain(g, c).fix === u.k.kind && (!g.grid[c] || g.grid[c] === u)) list.push([c, (this.P.cage && this.boxed(u, c) ? 0.3 : 1) * (hurtBy >= 4 ? hurtBy * u.k.cost * this.P.fix : 0) + (dry ? u.k.cost * 3 : 0) + (empty ? u.k.cost * 0.6 : 0), 0]);
       // 只能打飞机的，没飞机就跟着大部队
       if (!list.length && this.mine.length > 1) { let best = null; for (const o of this.mine) if (o !== u && o.k.range && !o.k.foot) { const v = this.F[o.c]; if (!best || v > best[0]) best = [v, o.c]; } if (best) list.push([best[1], 600, 2]); }
     }
@@ -188,6 +209,7 @@ class Mind {
   stand(u, c) {
     const g = this.g, t = terrain(g, c); let v = this.aim(u, c) - this.fear(u, c);
     if (u.k.kind !== 'air') v += t.star * u.k.cost * this.P.star;
+    if (this.P.cage && u.k.cost < 14000) v += this.P.cage * 0.6 * this.guard(u, c);
     if (t.make && g.own[c] === this.me.i && !(t.fix === u.k.kind && ten(u.hp) < 7)) v -= this.P.door;      // 别堵自家工厂门
     if (t.make && g.own[c] >= 0 && foes(g, g.own[c], this.me.i)) v += this.P.door;                          // 堵别人家的
     return v;
@@ -207,6 +229,7 @@ class Mind {
         const d = G.dist(c, e.c); if (d < u.k.range[0] || d > farthest(g, u)) continue;
         const x = expect(g, u, e, c), cost = this.worth(e); let gain = x.give / 100 * cost + x.kill * cost * this.P.kill;
         if (e.k.foot && terrain(g, e.c).hold && g.own[e.c] !== e.p) gain += (x.kill + x.give / 100 * 0.35) * this.P.thief * this.propValue(e.c) * (0.35 + g.cap[e.c] / CAPTURE);
+        const jail = this.jail?.get(e); if (jail) gain += jail * (x.kill + x.give / 100 * 0.3);
         if (this.P.focus && !x.kill) gain *= 1 + this.P.focus * Math.min(1, (this.gang.get(e) ?? 0) / Math.max(1, e.hp));
         const left = u.hp - x.take, back = this.fear(u, c) * (x.kill > 0.6 ? 0.75 : 1);
         const score = gain * this.jitter() - x.take / 100 * u.k.cost * this.P.take - (left <= 0 ? u.k.cost : 0) + (base + this.fear(u, c)) * this.P.base - back;
@@ -234,7 +257,11 @@ class Mind {
   }
   // 还没动的部队里，每个敌人一共能挨多少
   crowd() {
-    const g = this.g; this.gang = new Map();
+    const g = this.g; this.gang = new Map(); this.jail = new Map();
+    if (this.P.cage) for (const u of this.mine) {                                                           // 贵的被围死了，把堵门的都记上一笔
+      if (u.k.cost < 6000) continue; const ways = g.geo.nb[u.c].filter(n => stepCost(u.k.walk, g.t[n])), by = ways.map(n => g.grid[n]).filter(o => o && foes(g, o.p, this.me.i) && sees(g, this.team, o));
+      if (ways.length && by.length === ways.length) for (const e of by) this.jail.set(e, (this.jail.get(e) ?? 0) + this.P.cage * u.k.cost / by.length);
+    }
     for (const u of this.mine) if (!u.done && u.k.range) {
       const r = u.k.indirect && !canRoll(g, u) ? { list: [u.c] } : reach(g, u), zone = new Set();
       for (const c of r.list) { const how = c === u.c || !g.grid[c]; if (how) zone.add(c); }
@@ -408,7 +435,7 @@ function choose(m, c, later) {
     const cost = priceOf(g, me, k); if (cost > budget || !k.range) continue;
     const s = appeal(m, k, c, count) * (k.foot ? 1 : Math.min(1.6, 0.55 + cost / Math.max(4000, me.funds) * m.P.big)); if (!best || s > best[0]) best = [s, k, cost];
   }
-  // 好东西差一点钱就攒一攒，但工厂不能一直空着
+  // 好东西差一点钱就攒一攒，但工厂不能一直空着。（试过让它为了明天的大件今天不造，胜率掉到两成半，手慢就是输）
   if (best && land && best[1].foot && me.funds > 4500 && foot >= want + 3) return null;
   return best && best[0] > 0.05 ? best[1] : land && foot < want + 2 ? menu.find(k => k.id === 'inf') ?? null : null;
 }
