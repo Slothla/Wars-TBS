@@ -1,4 +1,4 @@
-// 推演，只有“噩梦”用。出手前先在脑子里打：十几种打法，每种都先照着走完这一回合，后面四天两边全交给名将接着下，
+// 推演，只有“噩梦”用。出手前先在脑子里打：十几种打法，每种都先照着走完这一回合，后面五天两边全交给名将接着下，
 // 换几副骰子多打几遍，看哪种赢面大。走法定了，再用同样的办法挑这回合买什么兵。
 //
 // 早先只推三步，比谁家底厚，会被眼前的便宜骗。有一局真人的棋谱：第六天它冲上去换血，三步之后账面是赚的，一路打到底只赢三成八；
@@ -18,10 +18,10 @@ import { sees } from '../rules/sight.js';
 import { play } from '../rules/play.js';
 import { BASE, think, share } from './brain.js';
 
-const DAYS = 4, EVEN = 22000;                                    // 往后打几天；没打完的按家底折成赢面，差两万二折成七成三，这是数了三百多局名将互打得来的
+const DAYS = 5, EVEN = 22000;                                    // 往后打几天；没打完的按家底折成赢面，差两万二折成七成三，这是数了三百多局名将互打得来的
 // 一轮一轮淘汰：walks 挑走法，buys 挑买法，[这轮打完留几种, 每种打几遍]；loose 是另外随手抖几种打法。
 // 大平原、四方那种大图，打一遍要十几倍的时间，就少打几遍，不然一回合要想上一分钟
-const FULL = { loose: 12, walks: [[5, 2], [2, 3], [1, 4]], buys: [[4, 2], [2, 4], [1, 4]] }, LIGHT = { loose: 4, walks: [[4, 1], [2, 1], [1, 2]], buys: [[3, 1], [1, 2]] };
+const FULL = { loose: 12, walks: [[6, 2], [3, 4], [2, 6], [1, 8]], buys: [[4, 2], [2, 4], [1, 6]] }, LIGHT = { loose: 4, walks: [[4, 1], [2, 1], [1, 2]], buys: [[3, 1], [1, 2]] };
 const effort = g => (g.geo.n * g.units.length * g.players.length > 24000 ? LIGHT : FULL);
 
 // 几种打法，都是在名将的脾气上改一两样：照常、胆大、不要命、缩着、护着贵家伙、抢地盘、盯着打死、去堵门
@@ -51,6 +51,7 @@ export function table(g) {
   return h;
 }
 const twin = g => { const h = clone(g); share(g, h); return h; };
+const HASTY = { patience: 0.5 };
 const dice = (a, b) => { let x = Math.imul(a ^ Math.imul(b, 0x9e3779b9), 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); return (x ^ (x >>> 16)) | 0; };
 
 // 到那时候谁的家底厚，折成钱：部队、据点、手里的钱、攒的星
@@ -79,7 +80,7 @@ export function* job(base, { style, k = 0, look = false }) {
   try {
     for (const _ of walk(h, style, note)) yield;
     if (look) return note.join();
-    while (!h.over && late() < stop) for (const _ of walk(h, {})) yield;
+    while (!h.over && late() < stop) for (const _ of walk(h, k % 2 && h.players[h.turn].team !== team ? HASTY : {})) yield;      // 一半的推演里，对面有小招就开，不憋大招
   } catch { return look ? null : 0; }                                                    // 推演里走了步不通的棋，这种打法不要了
   return h.over ? +(h.over.team === team) : 1 / (1 + Math.exp(-worth(h, me) / EVEN));
 }

@@ -37,9 +37,11 @@ export function wire(g) {
   for (const u of g.units) { g.grid[u.c] = u; g.by.set(u.id, u); }
   return g;
 }
+// c | 0 看着多余，别去掉（play.js 里改 u.c 的地方也一样）：电脑挑格子的时候常把格子编号跟小数分数放在一个数组里，
+// 浏览器就把编号也当小数存。只要有一队兵的位置存成了小数，往后所有部队的位置都跟着慢，推演要慢三倍
 export function make(g, kind, p, c) {
   const k = U[kind];
-  return { id: g.next++, k, p, c, hp: 100, fuel: k.fuel, ammo: k.ammo, done: false, moved: false, hide: false, hits: 0, again: false, load: k.carry ? [] : null };
+  return { id: g.next++, k, p, c: c | 0, hp: 100, fuel: k.fuel, ammo: k.ammo, done: false, moved: false, hide: false, hits: 0, again: false, load: k.carry ? [] : null };
 }
 export function put(g, u) { g.units.push(u); g.grid[u.c] = u; g.by.set(u.id, u); g.players[u.p].had = true; g.tick++; }
 export function lift(g, u) { const i = g.units.indexOf(u); if (i >= 0) g.units.splice(i, 1); if (g.grid[u.c] === u) g.grid[u.c] = null; g.by.delete(u.id); g.tick++; }

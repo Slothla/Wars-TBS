@@ -498,6 +498,8 @@ function wantPower(m) {
     mil: () => sum(busy.filter(u => u.k.indirect)) > 10000 || (lv >= 2 && share > 0.35),
   }[id];
   if (lv === 3) return share > 0.3 ? 3 : 0;
+  // 米尔的小招是射程 +1：本来够不着、多一格就够得着的炮值五千以上，就别憋了。真人拿她常这么开，推演里的名将从来不开，就老被打个措手不及
+  if (lv === 1 && id === 'mil' && sum(m.mine.filter(u => u.k.indirect && u.k.range && !busy.includes(u) && m.foe.some(e => { const d = g.geo.dist(u.c, e.c); return canHit(u, e) && d >= u.k.range[0] && d <= u.k.range[1] + 1; }))) > 5000) return 1;
   if (lv === 1 && m.P.patience > 0.6 && !['liv', 'bjorn', 'tag'].includes(id)) return 0;          // 名将会憋大招
   if (special) return special() ? lv : full && share > (id === 'heron' ? 0.5 : 0.6) && id !== 'reynard' ? lv : 0;
   return share > need ? lv : 0;

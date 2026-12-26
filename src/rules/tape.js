@@ -5,8 +5,10 @@ import { newGame } from './game.js';
 import { begin, play } from './play.js';
 import { reach, pathTo } from './move.js';
 
+// 规则或者指挥官的数字改了就加一：旧棋谱照新规则走，走着走着就对不上了，得拿当时的代码读
+export const RULES = 2;
 const MARK = 'WARS1:';
-export const newTape = ({ map, seats, fog, funds, gift, seed }) => ({ map, seats, fog, funds, gift, seed, at: null, cmds: [] });
+export const newTape = ({ map, seats, fog, funds, gift, seed }) => ({ v: RULES, map, seats, fog, funds, gift, seed, at: null, cmds: [] });
 // 下命令之前记一笔。走的就是最省的那条路的话，只写终点，省地方
 export function jot(g, cmd) {
   if (cmd.do !== 'go') return cmd.do === 'end' ? ['e', cmd.swap ? 1 : 0] : cmd.do === 'make' ? ['m', cmd.at, cmd.kind] : [cmd.do, cmd.lv ?? cmd.u ?? 0];

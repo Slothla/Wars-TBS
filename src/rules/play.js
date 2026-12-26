@@ -68,7 +68,7 @@ function go(g, p, cmd, ev) {
     host.hp = Math.min(100, sum * 10); host.fuel = Math.min(host.k.fuel, host.fuel + u.fuel); host.ammo = Math.min(host.k.ammo, host.ammo + u.ammo); host.done = true; host.moved = true; p.funds += pay;
     ev.push({ t: 'join', u: u.id, into: host.id, hp: host.hp, pay }); return;
   }
-  if (to !== from) { g.grid[from] = null; g.grid[to] = u; u.c = to; g.tick++; }
+  if (to !== from) { g.grid[from] = null; g.grid[to] = u; u.c = to | 0; g.tick++; }
   u.done = true;
   if (trap) return;
 
@@ -153,7 +153,7 @@ function drop(g, p, u, drops, ev) {
   const list = drops.map(([i, c]) => [u.load[i], c]);
   for (const [x, c] of list) {
     if (g.grid[c]) { ev.push({ t: 'blocked', u: u.id, c }); continue; }
-    u.load.splice(u.load.indexOf(x), 1); x.c = c; x.done = true; x.moved = true; x.run = 0; put(g, x);
+    u.load.splice(u.load.indexOf(x), 1); x.c = c | 0; x.done = true; x.moved = true; x.run = 0; put(g, x);
     ev.push({ t: 'drop', from: u.id, u: x.id, c });
   }
 }
