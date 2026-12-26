@@ -11,6 +11,7 @@ import { MAPS } from '../src/data/maps.js';
 import { TERRAIN, T } from '../src/data/terrain.js';
 import { LEVELS, LEVEL_NAME, think } from '../src/ai/brain.js';
 import { ponder, table } from '../src/ai/ahead.js';
+import { newTape, jot, replay, toText, fromText } from '../src/rules/tape.js';
 
 const FIELD = { id: 't', name: '试验场', seats: 2, rows: [
   'HF......~~~~',
@@ -228,4 +229,12 @@ test('弹药和油：快没了先说，见底另算；说明早要坠毁的，�
   for (const co of ['liv', 'heron']) { const h = start(co, 'liv'); calm(h); let i = 0; for (const kind of ['jet', 'bomber', 'heli', 'ghost']) for (const f of [0, 1, 2, 3, 5, 6, 8, 9]) { const c = 14 + i++; if (h.grid[c]) continue; const u = make(h, kind, 0, c); u.fuel = f; u.hide = kind === 'ghost' && f % 2 === 1; put(h, u); }
     h.own[at(h, 6, 3)] = 0; h.t[at(h, 6, 3)] = T.airport; add(h, 'apc', 0, 9, 2); const say = h.units.filter(u => u.p === 0 && supply(h, u).fall).map(u => u.id).sort(), all = h.units.filter(u => u.p === 0).map(u => u.id); assert.ok(say.length > 5);
     flip(h); flip(h); assert.deepEqual(all.filter(id => !h.by.has(id)).sort(), say, co); }
+});
+
+test('棋谱：一边下一边记，压成一串字再读回来，照着走一遍局面一模一样', async () => {
+  for (const [map, fog, duo] of [[MAPS[0], false, false], [MAPS.find(m => m.id === 'isles'), true, true], [MAPS.find(m => m.fold === 'quad'), false, false]]) {
+    const setup = { map: map.id, fog, funds: 10000, gift: fog, seed: 77, seats: Array.from({ length: map.fold === 'quad' ? 4 : 2 }, (_, i) => ({ cos: duo ? [['liv', 'mil'], ['heron', 'tag']][i] : [['reynard', 'bjorn', 'tide', 'dash'][i]], ai: 'normal' })) }, tape = newTape(setup), g = newGame({ ...setup, map }); begin(g);
+    for (let i = 0; i < 24 && !g.over; i++) for (const c of think(g, 'normal')) { tape.cmds.push(jot(g, c)); play(g, c); if (g.over) break; }
+    const text = await toText(tape), back = await fromText(`棋谱在这：\n${text}\n`); assert.deepEqual(back, JSON.parse(JSON.stringify(tape))); assert.equal(JSON.stringify(dump(replay(back)).units), JSON.stringify(dump(g).units)); assert.equal(replay(back).rng, g.rng); assert.ok(text.length < tape.cmds.length * 14, `${map.id} ${tape.cmds.length} 步 ${text.length} 个字`);
+  }
 });

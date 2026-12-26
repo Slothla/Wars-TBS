@@ -8,7 +8,8 @@ import { show, settle } from './show.js';
 import { ARMIES } from '../data/armies.js';
 import { CO } from '../data/cos.js';
 import { TERRAIN, T, CAPTURE, SILO } from '../data/terrain.js';
-import { play } from '../rules/play.js';
+import { play as act } from '../rules/play.js';
+import { jot } from '../rules/tape.js';
 import { dropSpots } from '../rules/play.js';
 import { reach, pathTo, stopAt, stepCost, moveOf, supply } from '../rules/move.js';
 import { canHit, canRoll, farthest, forecast, inRange, starsAt } from '../rules/fight.js';
@@ -16,6 +17,9 @@ import { menuAt, terrain, ten, coOf, foes, powersReady } from '../rules/game.js'
 import { LEVEL_NAME, think } from '../ai/brain.js';
 import { ponder } from '../ai/ahead.js';
 import { sound } from '../audio.js';
+
+// 每一步都从这里过，顺手记进棋谱
+const play = (g, cmd) => { let line = null; if (S.tape && S.g === g) try { line = jot(g, cmd); } catch { /* 走不通的命令，下面规则会报错 */ } const ev = act(g, cmd); if (line) S.tape.cmds.push(line); return ev; };
 
 const enemies = () => S.g.units.filter(u => foes(S.g, u.p, S.me) && seen(u));
 

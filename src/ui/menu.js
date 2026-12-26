@@ -1,5 +1,5 @@
 // 标题、开局设置、各种弹窗、图鉴、结算。
-import { S, opt, keepOpt, save, readSave, dropSave, seen, team, human, learn, isNight } from './state.js';
+import { S, opt, keepOpt, save, readSave, dropSave, keepTape, lastTape, seen, team, human, learn, isNight } from './state.js';
 import { $, el, face, meter, money, paintArmy, minimap, shield, starSvg, crest } from './bits.js';
 import { story, curve } from './chart.js';
 import { refresh, plates, buttons, card, pads, say, banner, levelOf } from './hud.js';
@@ -14,6 +14,7 @@ import { DEMO } from '../data/demo.js';
 import { newGame, load, menuAt, priceOf, priceOf as cost, stars, starsNeeded, powersReady, incomeOf, holds, armyValue, ten } from '../rules/game.js';
 import { begin } from '../rules/play.js';
 import { LEVEL_NAME } from '../ai/brain.js';
+import { newTape, toText } from '../rules/tape.js';
 import { sound, audio, wake } from '../audio.js';
 
 // ── 弹窗 ──
@@ -30,12 +31,13 @@ export function title() {
   demo();
 }
 const clearUi = () => { for (const id of ['acts', 'odds', 'card', 'duel', 'banner', 'cutin']) $(id).hidden = true; $('pops').replaceChildren(); delete $('app').dataset.fight; say(''); };
-function demo() { S.demo = true; S.watch = true; S.me = 0; S.fast = false; const g = load(structuredClone(DEMO)); g.players.forEach(p => { p.ai = 'normal'; }); enter(g); S.board.now.yaw = S.board.goal.yaw += 0.5; next(); }
+function demo() { S.demo = true; S.tape = null; S.watch = true; S.me = 0; S.fast = false; const g = load(structuredClone(DEMO)); g.players.forEach(p => { p.ai = 'normal'; }); enter(g); S.board.now.yaw = S.board.goal.yaw += 0.5; next(); }
 function enter(g) { S.g = g; S.eye = null; S.low = new Map(); S.knownBy = g.players.map(() => [...g.own]); S.known = S.knownBy[S.me]; S.board.skip = false; S.duel.on = false; S.board.mine = S.demo || S.watch ? -1 : g.own.findIndex((o, c) => o === S.me && TERRAIN[g.t[c]].id === 'hq'); S.board.setGame(g); learn(); refresh(); pads(); S.board.fit(); S.board.home(true); settle(); refresh(); S.at = null; card(null); S.danger = false; clear(); if (S.demo) { S.board.goal.pitch = 0.74; S.board.goal.dist = S.board.base * 0.86; S.board.now = { ...S.board.goal }; } }
 function open(g, me) { S.demo = false; $('title').hidden = true; $('end').hidden = true; $('sheet').hidden = true; $('app').dataset.screen = 'play'; S.me = me; S.watch = !g.players.some(p => !p.ai); enter(g); if (S.board.mine >= 0 && (innerWidth <= 820 || innerHeight <= 520 || matchMedia('(pointer: coarse)').matches)) S.board.close(S.board.mine); }
-export function resume(s = readSave()) { if (!s) return title(); S.run++; open(s.g, s.me); say('接着上次打'); if (S.g.over) return finish(); next(); }
+export function resume(s = readSave()) { if (!s) return title(); S.run++; S.tape = s.tape; open(s.g, s.me); say('接着上次打'); if (S.g.over) return finish(); next(); }
 async function start(conf) {
-  S.run++; keep(conf); const map = MAPS.find(m => m.id === conf.map), g = newGame({ map, seats: conf.seats.slice(0, map.fold === 'quad' ? 4 : 2).map(s => ({ cos: conf.duo ? s.cos.slice(0, 2) : [s.cos[0]], ai: s.by === 'me' ? null : s.by })), fog: conf.fog, funds: conf.funds, gift: conf.gift !== false, seed: (Math.random() * 4294967296) >>> 0 });
+  S.run++; keep(conf); const map = MAPS.find(m => m.id === conf.map), deal = { seats: conf.seats.slice(0, map.fold === 'quad' ? 4 : 2).map(s => ({ cos: conf.duo ? s.cos.slice(0, 2) : [s.cos[0]], ai: s.by === 'me' ? null : s.by })), fog: conf.fog, funds: conf.funds, gift: conf.gift !== false, seed: (Math.random() * 4294967296) >>> 0 }, g = newGame({ map, ...deal });
+  S.tape = { ...newTape({ map: map.id, ...deal }), at: new Date().toISOString().slice(0, 16) };
   const ev = begin(g); open(g, Math.max(0, g.players.findIndex(p => !p.ai))); save(); const me = g.players[S.me], c = CO[me.cos[0].id]; if (!S.watch) say(`${c.name}：${c.lines.open}`, 4200); await banner('第 1 天', `${ARMIES[g.turn].name} ${CO[g.players[g.turn].cos[0].id].name}`, g.turn); next();
   if (!opt.played && !S.watch) { opt.played = true; keepOpt(); setTimeout(() => { if (S.g === g && S.mode === 'idle') say('点自己的部队，再点蓝格子。空工厂点一下能造兵', 6000); }, 4300); }
 }
@@ -76,12 +78,12 @@ export function unit(id, u = null, back = null) {
 }
 export function menu() {
   sound('tap'); const g = S.g, row = (name, note, run, cls = '') => el('button', { class: 'btn row ' + cls, onclick: run }, name, note ? el('small', {}, note) : null);
-  sheet('菜单', el('div', { class: 'list' }, row('战况', '兵力、收入、据点对比', report), row('图鉴', '兵种、伤害表、地形、指挥官、操作', () => pedia()), row('设置', '动画、速度、声音、明暗', settings), row('回正视角', '快捷键 H', () => { S.board.home(); shut(); }), row('回标题', '自动存好，下次接着打', () => { shut(); title(); }), S.watch ? null : row('认输', '', () => sheet('真的认输？', el('p', {}, '这局就算输了，存档也会清掉。'), { foot: [el('button', { class: 'btn', onclick: menu }, '再想想'), el('button', { class: 'btn main', onclick: () => { $('sheet').hidden = true; if (S.g.turn === S.me && S.mode !== 'busy') order({ do: 'quit' }); else say('等轮到你再认输'); } }, '认输')] }))));
+  sheet('菜单', el('div', { class: 'list' }, row('战况', '兵力、收入、据点对比', report), row('图鉴', '兵种、伤害表、地形、指挥官、操作', () => pedia()), row('设置', '动画、速度、声音、明暗', settings), S.tape ? el('button', { class: 'btn row', onclick: e => copyTape(e.currentTarget.lastChild, S.tape) }, '复制棋谱', el('small', {}, '从头到这里的每一步')) : null, row('回正视角', '快捷键 H', () => { S.board.home(); shut(); }), row('回标题', '自动存好，下次接着打', () => { shut(); title(); }), S.watch ? null : row('认输', '', () => sheet('真的认输？', el('p', {}, '这局就算输了，存档也会清掉。'), { foot: [el('button', { class: 'btn', onclick: menu }, '再想想'), el('button', { class: 'btn main', onclick: () => { $('sheet').hidden = true; if (S.g.turn === S.me && S.mode !== 'busy') order({ do: 'quit' }); else say('等轮到你再认输'); } }, '认输')] }))));
 }
 function report() { const g = S.g, show = p => !g.fog || S.watch || p.team === team(); sheet(`${g.map.name}，第 ${g.day} 天`, el('div', { class: 'scroll' }, el('table', { class: 'rep' }, el('thead', {}, el('tr', {}, el('th', {}, ''), g.players.map(p => paintArmy(el('th', { class: p.out ? 'out' : '' }, ARMIES[p.i].name, el('small', {}, CO[p.cos[p.on].id].name)), p.i)))), el('tbody', {}, [['谁在打', p => levelOf(p) || (g.players.filter(q => !q.ai).length > 1 ? '玩家' : '你')], ['据点', p => holds(g, p.i), 1], ['每天收入', p => money(incomeOf(g, p.i)), 1], ['部队', p => g.units.filter(u => u.p === p.i).length, 1], ['兵力', p => money(armyValue(g, p.i)), 1], ['打掉', p => money(p.stat.kill)], ['损失', p => money(p.stat.lost)]].map(([name, get, secret]) => el('tr', {}, el('th', {}, name), g.players.map(p => el('td', { class: p.out ? 'out' : '' }, secret && !show(p) ? '？' : get(p))))))))); }
 export function settings() {
   const row = (name, ctl, note) => el('div', {}, el('span', {}, name), ctl, note ? el('small', {}, note) : null), set = (k, v) => { opt[k] = v; keepOpt(); audio.on = opt.sound; audio.volume = opt.volume; if (k === 'night') S.applyNight(); settings(); if (k === 'sound' || k === 'volume') sound('flag'); };
-  sheet('设置', el('div', { class: 'rules' }, row('交战动画', seg([['all', '全看'], ['mine', '只看我的'], ['off', '不看']], opt.duel, v => set('duel', v), '交战动画'), '播的时候点一下就跳过'), row('动画速度', seg([[1, '1 倍'], [1.6, '1.6 倍'], [2.5, '2.5 倍']], opt.speed, v => set('speed', v), '动画速度')), row('声音', seg([[false, '关'], [true, '开']], opt.sound, v => set('sound', v), '声音')), row('音量', seg([[0.2, '小'], [0.5, '中'], [0.9, '大']], opt.volume, v => set('volume', v), '音量')), row('明暗', seg([[null, '跟系统'], [false, '白天'], [true, '夜晚']], opt.night, v => set('night', v), '明暗')), row('拖动', seg([['auto', '自动'], ['pan', '平移'], ['turn', '转视角']], opt.drag, v => set('drag', v), '拖动'), '自动：手机单指平移、双指转，电脑左键转、右键平移')), {});
+  sheet('设置', el('div', { class: 'rules' }, row('交战动画', seg([['all', '全看'], ['mine', '只看我的'], ['off', '不看']], opt.duel, v => set('duel', v), '交战动画'), '播的时候点一下就跳过'), row('动画速度', seg([[1, '1 倍'], [1.6, '1.6 倍'], [2.5, '2.5 倍']], opt.speed, v => set('speed', v), '动画速度')), row('声音', seg([[false, '关'], [true, '开']], opt.sound, v => set('sound', v), '声音')), row('音量', seg([[0.2, '小'], [0.5, '中'], [0.9, '大']], opt.volume, v => set('volume', v), '音量')), row('明暗', seg([[null, '跟系统'], [false, '白天'], [true, '夜晚']], opt.night, v => set('night', v), '明暗')), row('拖动', seg([['auto', '自动'], ['pan', '平移'], ['turn', '转视角']], opt.drag, v => set('drag', v), '拖动'), '自动：手机单指平移、双指转，电脑左键转、右键平移'), lastTape() ? row('上一局', el('button', { class: 'btn', onclick: e => copyTape(e.currentTarget, lastTape()) }, '复制棋谱'), '打完的那局，从头到尾每一步') : null), {});
 }
 
 // ── 图鉴 ──
@@ -108,9 +110,16 @@ export function pedia(tab = 'unit') {
 // 没记几天的（旧版开的局）就不画了
 function recap(g, who, you) { if ((g.log?.length ?? 0) < 3) return null; const s = story(g, who, you); return [el('p', { class: 'story' }, s.text, g.log[0][0] > 1 ? el('small', {}, `（从第 ${g.log[0][0]} 天才开始记）`) : null), curve(g, { at: s.at, name: p => ARMIES[p.i].name })]; }
 export function finish() {
-  const g = S.g; S.run++; if (S.demo) { setTimeout(() => { if (S.demo) demo(); }, 2600); return; } dropSave(); clear('busy'); refresh(); $('cmds').replaceChildren();
+  const g = S.g; S.run++; if (S.demo) { setTimeout(() => { if (S.demo) demo(); }, 2600); return; } dropSave(); keepTape(); clear('busy'); refresh(); $('cmds').replaceChildren();
   const win = g.players.find(p => p.team === g.over.team), won = !S.watch && g.over.team === team(), solo = g.players.filter(p => !p.ai).length === 1, c = CO[(solo && !won ? g.players[S.me] : win).cos[(solo && !won ? g.players[S.me] : win).on].id], who = solo && !won ? S.me : win.i; sound(won || !solo ? 'win' : 'lose');
-  $('end').replaceChildren(paintArmy(el('div', { class: 'panel done' }, el('div', { class: 'winner' }, face(c.id, who, 'huge'), el('div', {}, el('h2', {}, S.watch || !solo ? `${ARMIES[win.i].name}赢了` : won ? '赢了' : '输了'), el('p', {}, `“${won || S.watch || !solo ? c.lines.win : c.lines.lose}”`))), el('p', { class: 'say' }, `${g.map.name}，第 ${g.day} 天，${{ hq: '司令部易主', rout: '一方部队打光', time: '时间到', quit: '有人认输' }[g.over.why]}`), recap(g, solo ? S.me : win.i, solo), el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['', '造了', '打掉', '损失', '占了'].map(x => el('th', {}, x)))), el('tbody', {}, g.players.map(p => paintArmy(el('tr', {}, el('th', {}, ARMIES[p.i].name, levelOf(p) ? el('small', {}, levelOf(p)) : null), [p.stat.made, money(p.stat.kill), money(p.stat.lost), p.stat.took].map(x => el('td', {}, x))), p.i))))), el('div', { class: 'row' }, el('button', { class: 'btn main', onclick: () => { $('end').hidden = true; start(opt.setup); } }, '再来一局'), el('button', { class: 'btn', onclick: () => { $('end').hidden = true; setup(); } }, '换个打法'), el('button', { class: 'btn', onclick: title }, '回标题'))), who)); $('end').hidden = false;
+  $('end').replaceChildren(paintArmy(el('div', { class: 'panel done' }, el('div', { class: 'winner' }, face(c.id, who, 'huge'), el('div', {}, el('h2', {}, S.watch || !solo ? `${ARMIES[win.i].name}赢了` : won ? '赢了' : '输了'), el('p', {}, `“${won || S.watch || !solo ? c.lines.win : c.lines.lose}”`))), el('p', { class: 'say' }, `${g.map.name}，第 ${g.day} 天，${{ hq: '司令部易主', rout: '一方部队打光', time: '时间到', quit: '有人认输' }[g.over.why]}`), recap(g, solo ? S.me : win.i, solo), el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['', '造了', '打掉', '损失', '占了'].map(x => el('th', {}, x)))), el('tbody', {}, g.players.map(p => paintArmy(el('tr', {}, el('th', {}, ARMIES[p.i].name, levelOf(p) ? el('small', {}, levelOf(p)) : null), [p.stat.made, money(p.stat.kill), money(p.stat.lost), p.stat.took].map(x => el('td', {}, x))), p.i))))), el('div', { class: 'row' }, el('button', { class: 'btn main', onclick: () => { $('end').hidden = true; start(opt.setup); } }, '再来一局'), el('button', { class: 'btn', onclick: () => { $('end').hidden = true; setup(); } }, '换个打法'), el('button', { class: 'btn', onclick: title }, '回标题'), S.tape ? el('button', { class: 'btn', onclick: e => copyTape(e.currentTarget, S.tape) }, '复制棋谱') : null)), who)); $('end').hidden = false;
+}
+// 把棋谱拷进剪贴板。有的浏览器不让网页碰剪贴板，就摊开来给人自己拷
+async function copyTape(label, tape) {
+  const text = toText(tape), was = label.textContent; let ok = true; sound('tap');
+  try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then(t => new Blob([t], { type: 'text/plain' })) })]); } catch { try { await navigator.clipboard.writeText(await text); } catch { ok = false; } }
+  if (ok) { label.textContent = '复制好了'; setTimeout(() => { label.textContent = was; }, 2200); return; }
+  const box = el('textarea', { class: 'tape', readonly: '' }); box.value = await text; sheet('棋谱', [el('p', { class: 'say' }, '这个浏览器不让自动复制。点一下框里，全选，再复制。'), box], { foot: null }); box.onclick = () => box.select(); box.select();
 }
 export const curtain = p => new Promise(done => { const n = paintArmy($('curtain'), p.i); n.replaceChildren(el('div', {}, el('b', {}, `轮到${ARMIES[p.i].name}`), el('p', {}, '把设备交给对方，好了再点。'), el('button', { class: 'btn main', onclick: () => { n.hidden = true; done(); } }, '我是' + ARMIES[p.i].name))); n.hidden = false; });
 

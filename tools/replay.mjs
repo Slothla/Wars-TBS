@@ -1,0 +1,11 @@
+// 读一份棋谱，按天报一遍战况。node tools/replay.mjs 棋谱.txt
+import { readFileSync } from 'node:fs';
+import { CO } from '../src/data/cos.js';
+import { ARMIES } from '../src/data/armies.js';
+import { armyValue, holds, incomeOf } from '../src/rules/game.js';
+import { fromText, replay } from '../src/rules/tape.js';
+
+const tape = await fromText(readFileSync(process.argv[2], 'utf8')); let last = '';
+console.log(`${tape.map}，${tape.seats.map((s, i) => `${ARMIES[i].name} ${s.cos.map(c => CO[c].name).join('、')}（${s.ai ?? '人'}）`).join('，')}，战雾${tape.fog ? '开' : '关'}，后手${tape.gift === false ? '不' : ''}送兵，开局 ${tape.funds}，一共 ${tape.cmds.length} 步`);
+const g = replay(tape, h => { const k = `${h.day}/${h.turn}`; if (k !== last) { last = k; if (h.turn === 0) console.log(`第 ${String(h.day).padStart(2)} 天`, h.players.map(p => `${ARMIES[p.i].name} 兵力 ${armyValue(h, p.i)} 据点 ${holds(h, p.i)} 收入 ${incomeOf(h, p.i)} 手里 ${p.funds}`).join(' ｜ ')); } });
+console.log(g.over ? `第 ${g.day} 天结束，${ARMIES[g.players.find(p => p.team === g.over.team).i].name}赢（${g.over.why}）` : `停在第 ${g.day} 天，轮到${ARMIES[g.turn].name}`);
