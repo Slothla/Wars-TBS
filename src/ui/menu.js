@@ -4,7 +4,7 @@ import { $, el, face, meter, money, paintArmy, minimap, shield, starSvg, crest }
 import { story, curve } from './chart.js';
 import { refresh, plates, buttons, card, pads, say, banner, levelOf } from './hud.js';
 import { settle } from './show.js';
-import { clear, next, order, end, nextUnit, cast, danger, paint, place } from './play.js';
+import { clear, next, order, end, nextUnit, undo, cast, danger, paint, place } from './play.js';
 import { ARMIES } from '../data/armies.js';
 import { COS, CO, POWER_BONUS } from '../data/cos.js';
 import { UNITS, U, MAIN, SIDE } from '../data/units.js';
@@ -88,11 +88,11 @@ export function settings() {
 
 // ── 图鉴 ──
 const HELP = [
-  ['怎么玩', ['点自己的部队，蓝色是能走的格子，浅红是走过去能打到的范围。', '点一个蓝格子出菜单；直接点红格子里的敌人，会自动挑个好位置，给你看预测。', '点空工厂造兵。步兵和火箭兵能占据点，满耐久两回合拿下一座。', '点敌人看它的活动范围，右下角“威胁”一次看全部。', '部队角上的“弹”“油”：黄牌子是快没了，红牌子是见底了。停在自家城市、机场、港口过夜，或者挨着补给车，第二天一早补满。飞机军舰没油会坠毁、沉没。']],
+  ['怎么玩', ['点自己的部队，蓝色是能走的格子，浅红是走过去能打到的范围。', '点一个蓝格子出菜单；直接点红格子里的敌人，会自动挑个好位置，给你看预测。', '点错了按“撤回”，能一步步退到这回合开头。开过火，或者在战雾里看见了新东西，就退不过那一步。', '点空工厂造兵。步兵和火箭兵能占据点，满耐久两回合拿下一座。', '点敌人看它的活动范围，右下角“威胁”一次看全部。', '部队角上的“弹”“油”：黄牌子是快没了，红牌子是见底了。停在自家城市、机场、港口过夜，或者挨着补给车，第二天一早补满。飞机军舰没油会坠毁、沉没。']],
   ['跟高战一样的', ['同一套地形星、反击、补给、合流、战雾和指挥官能量，一颗星也是 9,000。', '间接部队动了就不能打，挨打不还手。', '占掉司令部，或者把对方打光，就赢了。']],
   ['跟高战不一样的', ['每天开始自动攒半颗星，第一次开招能早两三天。', '先动手的占便宜，所以后手开局多送兵。不想送，开战页能关。']],
   ['火纹玩家要注意', ['部队没有名字也不会升级，死了再造，别心疼。', '耐久越低打得越轻，先手开火特别占便宜。', '兵种全阵营一样，差别只在指挥官。']],
-  ['电脑操作', ['左键点选，拖空地转视角，右键拖平移，滚轮缩放，右键点一下取消。', '方向键移光标，回车确认，Esc 取消，N 下一队，V 威胁范围，E 结束回合，Q、R 转视角，H 回正。']],
+  ['电脑操作', ['左键点选，拖空地转视角，右键拖平移，滚轮缩放，右键点一下取消。', '方向键移光标，回车确认，Esc 取消，N 下一队，Z 撤回，V 威胁范围，E 结束回合，Q、R 转视角，H 回正。']],
   ['手机操作', ['单指拖平移，双指捏缩放、拧转向、一起上下推调俯仰。']],
 ];
 export function pedia(tab = 'unit') {
@@ -123,4 +123,4 @@ async function copyTape(label, tape) {
 }
 export const curtain = p => new Promise(done => { const n = paintArmy($('curtain'), p.i); n.replaceChildren(el('div', {}, el('b', {}, `轮到${ARMIES[p.i].name}`), el('p', {}, '把设备交给对方，好了再点。'), el('button', { class: 'btn main', onclick: () => { n.hidden = true; done(); } }, '我是' + ARMIES[p.i].name))); n.hidden = false; });
 
-S.ui = { officer, unit, make, menu, end, next: nextUnit, finish, curtain, close: shut, cast, danger: () => { S.danger = !S.danger; sound('tap'); paint(S.paint); buttons(); } };
+S.ui = { officer, unit, make, menu, end, next: nextUnit, undo, finish, curtain, close: shut, cast, danger: () => { S.danger = !S.danger; sound('tap'); paint(S.paint); buttons(); } };

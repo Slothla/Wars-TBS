@@ -2,7 +2,7 @@
 //   电脑：左键点选，左键拖空地转视角，右键或中键拖平移，滚轮缩放，右键点一下是取消
 //   手机：单指拖平移，双指捏缩放、拧转向、一起上下推调俯仰
 import { S, opt, myTurn } from './state.js';
-import { tap, trail, back, end, nextUnit, place } from './play.js';
+import { tap, trail, back, end, nextUnit, place, undo } from './play.js';
 import { card, hurry } from './hud.js';
 import { wake } from '../audio.js';
 import { $ } from './bits.js';
@@ -26,11 +26,12 @@ export function listen(canvas) {
   let over = -1;
   function hover(e) { if (!S.g || S.demo) return; const c = b().pick(e.clientX, e.clientY); if (c === over) return; over = c; if (c < 0) return; if (['idle', 'peek', 'picked', 'busy'].includes(S.mode)) { b().point(c); card(c); } if (S.mode === 'picked') trail(c); }
   addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && S.g && !S.demo && $('sheet').hidden) { e.preventDefault(); undo(); return; }
     if (!S.g || S.demo || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; const k = e.key.toLowerCase(), g = S.g; if (!$('sheet').hidden) { if (k === 'escape') S.ui.close(); return; }
     if (S.duel.on) { if (k === ' ' || k === 'enter' || k === 'escape') { e.preventDefault(); S.duel.end(); } return; }
     const step = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] }[k];
     if (step && !e.target.closest?.('#acts')) { e.preventDefault(); const y = b().now.yaw, q = ((Math.round(y / (Math.PI / 2)) % 4) + 4) % 4; let [dx, dy] = step; for (let i = 0; i < q; i++) [dx, dy] = [dy, -dx]; const at = S.at ?? 0, x = Math.max(0, Math.min(g.map.w - 1, at % g.map.w + dx)), z = Math.max(0, Math.min(g.map.h - 1, ((at / g.map.w) | 0) + dy)), c = z * g.map.w + x; b().point(c); card(c); trail(c); b().follow(c, 0.8); return; }
-    if (k === 'enter' || k === ' ') { if (e.target.closest?.('button')) return; e.preventDefault(); if (S.at >= 0) tap(S.at); } else if (k === 'escape') { if (myTurn() && !['idle', 'busy'].includes(S.mode)) back(); else S.ui.menu(); } else if (k === 'n' || k === 'tab') { e.preventDefault(); nextUnit(); } else if (k === 'e') end(false); else if (k === 'v') S.ui.danger(); else if (k === 'm') S.ui.menu(); else if (k === 'q') b().goal.yaw += Math.PI / 4; else if (k === 'r') b().goal.yaw -= Math.PI / 4; else if (k === 'h' || k === 'home') b().home();
+    if (k === 'enter' || k === ' ') { if (e.target.closest?.('button')) return; e.preventDefault(); if (S.at >= 0) tap(S.at); } else if (k === 'escape') { if (myTurn() && !['idle', 'busy'].includes(S.mode)) back(); else S.ui.menu(); } else if (k === 'n' || k === 'tab') { e.preventDefault(); nextUnit(); } else if (k === 'z') undo(); else if (k === 'e') end(false); else if (k === 'v') S.ui.danger(); else if (k === 'm') S.ui.menu(); else if (k === 'q') b().goal.yaw += Math.PI / 4; else if (k === 'r') b().goal.yaw -= Math.PI / 4; else if (k === 'h' || k === 'home') b().home();
   });
   addEventListener('resize', () => place());
 }

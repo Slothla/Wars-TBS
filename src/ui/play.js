@@ -13,7 +13,8 @@ import { jot } from '../rules/tape.js';
 import { dropSpots } from '../rules/play.js';
 import { reach, pathTo, stopAt, stepCost, moveOf, supply } from '../rules/move.js';
 import { canHit, canRoll, farthest, forecast, inRange, starsAt } from '../rules/fight.js';
-import { menuAt, terrain, ten, coOf, foes, powersReady } from '../rules/game.js';
+import { clone, menuAt, terrain, ten, coOf, foes, powersReady } from '../rules/game.js';
+import { sees, view } from '../rules/sight.js';
 import { LEVEL_NAME, think } from '../ai/brain.js';
 import { ponder } from '../ai/ahead.js';
 import { sound } from '../audio.js';
@@ -143,10 +144,20 @@ function nag(morning) {
   const list = morning ? falling() : []; if (list.length) { sound('alert'); say(`${list.length > 3 ? `${list.length} 队飞机军舰` : list.map(u => `${u.k.name}（${spot(u.c)}）`).join('、')}今天不加油，明早就${fate(list)}`, 6000); }
 }
 
+// ── 撤回 ──
+// 走错、占错、造错都能一步步退回去。退不过去的只有两种：掷过骰子的（开火），不然能反复刷运气；看见了新东西的（战雾、潜艇），不然等于白侦察
+const spied = (old, g) => { const t = team(), a = view(old, t), b = view(g, t); return b.some((x, c) => x && !a[c]) || g.units.some(u => g.players[u.p].team !== t && sees(g, t, u) && !(old.by.has(u.id) && sees(old, t, old.by.get(u.id)))); };
+export function undo() {
+  if (!myTurn() || S.mode === 'busy' || !S.past.length) return; const { g, n, u } = S.past.pop(); S.g = S.board.g = g; if (S.tape) S.tape.cmds.length = n;
+  for (const x of g.units) if (x.p === S.me) S.low.set(x.id, supply(g, x)); S.told = powersReady(g.players[g.turn]).join(); S.sure = false;
+  sound('back'); say(''); settle(); clear(); refresh(); card(S.at); save(); const back = u && g.by.get(u); if (back) { S.board.point(back.c); pick(back, true); }      // 退回来还选着它，接着重走
+}
+
 // ── 下命令 ──
 async function send(more) { const u = S.sel, path = S.path; await order({ do: 'go', u: u.id, path, ...more }); }
 export async function order(cmd) {
-  const g = S.g; clear('busy'); say(''); S.board.point(null); let ev; try { ev = play(g, cmd); } catch (e) { sound('no'); say(e.message); settle(); clear(); return; }
+  const g = S.g, old = cmd.do === 'end' ? null : { g: clone(g), n: S.tape?.cmds.length ?? 0, u: cmd.u }; clear('busy'); say(''); S.board.point(null); let ev; try { ev = play(g, cmd); } catch (e) { sound('no'); say(e.message); settle(); clear(); return; }
+  if (old && !g.over && old.g.rng === g.rng && !spied(old.g, g)) S.past.push(old); else S.past = [];
   save(); await show(ev); if (S.g !== g) return; if (g.over) return S.ui.finish(); if (cmd.do === 'end' || g.players[g.turn].out || g.turn !== S.me) return next(); clear(); nag(); const p = g.players[g.turn], r = powersReady(p); if (r.length && r.join() !== S.told) { S.told = r.join(); sound('ready'); } plates();
 }
 export function end(swap) {
@@ -172,7 +183,7 @@ async function muse(g, level, alive) {
 
 // ── 轮到谁 ──
 export async function next() {
-  const g = S.g, run = ++S.run, p = g.players[g.turn]; S.fast = false; S.board.skip = false; S.sure = false; S.told = '';
+  const g = S.g, run = ++S.run, p = g.players[g.turn]; S.fast = false; S.board.skip = false; S.sure = false; S.told = ''; S.past = [];
   if (g.over) return S.ui.finish();
   if (human(p)) {
     const eye = S.eye; S.eye = null; if (eye && eye.hand === S.board.hand && eye.me === p.i) { const { yaw, pitch, dist, x, z } = eye; Object.assign(S.board.goal, { yaw, pitch, dist, x, z }); }   // 镜头跟着敌人跑了一圈，送回你刚才看的地方。中途自己拖过就不动
