@@ -147,14 +147,15 @@ export class Board {
   // ── 动画 ──
   tween(time, fn, curve = ease) { return new Promise(done => { if (this.skip) { fn(1); return done(); } this.tweens.push({ t: 0, time: Math.max(0.0001, time), fn, curve, done }); }); }
   pause(t) { return this.tween(t, () => {}); }
-  async walk(id, path, { fast = 1 } = {}) {
+  // beat 是脚步声，跟着动画一下一下叫。别用定时器：换局的时候动画直接作废，定时器没人关，会哒哒哒响到关网页（响过）
+  async walk(id, path, { fast = 1, beat = null, gap = 0.1 } = {}) {
     const o = this.units.get(id); if (!o || path.length < 2) return;
-    const step = (o.k.foot ? 0.15 : o.air ? 0.085 : o.boat ? 0.13 : 0.1) / fast, pts = path.map(c => { const p = this.spot(c); p.y = this.ground.top(c, o.boat); return p; }); let dust = 0;
+    const step = (o.k.foot ? 0.15 : o.air ? 0.085 : o.boat ? 0.13 : 0.1) / fast, pts = path.map(c => { const p = this.spot(c); p.y = this.ground.top(c, o.boat); return p; }); let dust = 0, due = 0;
     this.sunk.delete(path[0]); this.coreMove(path[0], 1);
     for (let i = 1; i < path.length; i++) {
       const a = pts[i - 1], b = pts[i], yaw = Math.atan2(b.x - a.x, b.z - a.z), from = o.yaw, turn = angle(from, yaw);
       if (i === path.length - 1) this.coreMove(path[i], 0);
-      await this.tween(step, k => { o.root.position.lerpVectors(a, b, k); if (o.k.foot) o.body.position.y = o.lift + Math.abs(Math.sin(k * Math.PI)) * 0.07; o.yaw = from + turn * Math.min(1, k * 2.4); o.hold = this.time + 0.12; o.body.rotation.y = o.yaw; if (o.air) o.body.rotation.z = -clamp(turn, -0.4, 0.4) * Math.sin(k * Math.PI); if (!o.air && !o.k.foot && ++dust % 5 === 0) this.fx.dust(this.v.set(o.root.position.x, o.root.position.y + 0.05, o.root.position.z), 1, o.boat ? '#eafafa' : '#cbbd9c'); this.dirty = true; }, t => t);
+      await this.tween(step, k => { o.root.position.lerpVectors(a, b, k); if (o.k.foot) o.body.position.y = o.lift + Math.abs(Math.sin(k * Math.PI)) * 0.07; o.yaw = from + turn * Math.min(1, k * 2.4); o.hold = this.time + 0.12; o.body.rotation.y = o.yaw; if (o.air) o.body.rotation.z = -clamp(turn, -0.4, 0.4) * Math.sin(k * Math.PI); if (!o.air && !o.k.foot && ++dust % 5 === 0) this.fx.dust(this.v.set(o.root.position.x, o.root.position.y + 0.05, o.root.position.z), 1, o.boat ? '#eafafa' : '#cbbd9c'); this.dirty = true; if (beat && this.time >= due) { due = this.time + gap; beat(); } }, t => t);
     }
     o.cell = path[path.length - 1]; o.body.position.y = o.lift; o.body.rotation.z = 0; this.dirty = true;
   }

@@ -7,8 +7,9 @@ import { CO } from '../data/cos.js';
 import { U } from '../data/units.js';
 import { TERRAIN, CAPTURE } from '../data/terrain.js';
 import { ten, terrain } from '../rules/game.js';
-import { sound } from '../audio.js';
+import { sound as ring } from '../audio.js';
 
+const sound = (name, p) => { if (!S.demo) ring(name, p); };                    // 标题页背后那局演示不出声
 const friend = p => S.watch || S.g.players[p].team === team();
 const visible = c => { const v = eyes(); return !v || !!v[c]; };
 async function look(c, wait = true) { if (S.fast || c === undefined || c < 0) return; if (S.board.follow(c) && wait) await S.board.pause(0.28); }
@@ -19,15 +20,15 @@ export function settle() { const b = S.board; learn(); b.seenOwner = c => S.know
 async function march(e) {
   const b = S.board, u = S.g.by.get(e.u), mine = friend(e.p), show = e.path.map(c => mine || (visible(c) && !(u?.hide)));
   if (!show.some(x => x)) { const o = b.get(e.u); if (o) { b.actors.remove(o.root); b.units.delete(e.u); } return; }
-  await look(e.path[show.indexOf(true)], !mine); const kind = U[e.k], noise = kind.foot ? 'step' : kind.kind === 'air' ? 'fly' : 'engine', tick = S.fast ? null : setInterval(() => sound(noise), kind.foot ? 130 : 95);
+  await look(e.path[show.indexOf(true)], !mine); const kind = U[e.k], noise = kind.foot ? 'step' : kind.kind === 'air' ? 'fly' : 'engine', beat = S.fast ? null : () => sound(noise);
   let i = 0;
   while (i < e.path.length) {
     if (!show[i]) { const o = b.get(e.u); if (o) { b.actors.remove(o.root); b.units.delete(e.u); } i++; continue; }
     let j = i; while (j + 1 < e.path.length && show[j + 1]) j++;
     if (!b.get(e.u) && u) { const back = u.c; u.c = e.path[i]; b.sync1(u); u.c = back; }
-    if (j > i) await b.walk(e.u, e.path.slice(i, j + 1), { fast: mine ? 1.15 : 1 }); i = j + 1;
+    if (j > i) await b.walk(e.u, e.path.slice(i, j + 1), { fast: mine ? 1.15 : 1, beat, gap: kind.foot ? 0.13 : 0.095 }); i = j + 1;
   }
-  clearInterval(tick); if (!mine) await look(e.path[e.path.length - 1], false);
+  if (!mine) await look(e.path[e.path.length - 1], false);
   if (e.trap && (mine || visible(e.path[e.path.length - 1]))) { sound('alert'); pop(e.path[e.path.length - 1], '有埋伏！', 'bad'); await b.pause(0.5); }
 }
 
