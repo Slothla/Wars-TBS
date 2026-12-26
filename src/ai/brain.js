@@ -14,7 +14,7 @@ import { sees } from '../rules/sight.js';
 import { reach, pathTo, stopAt, stepCost, moveOf, canCarry, canJoin } from '../rules/move.js';
 import { hurt, expect, canHit, farthest, canRoll, inRange, midLuck } from '../rules/fight.js';
 import { dropSpots } from '../rules/play.js';
-import { ponder } from './ahead.js';
+import { decide } from './ahead.js';
 
 // 脾气。noise 手抖  build 会不会看对面造什么来造  patience 攒大招的耐心
 // cage 怕贵家伙被围死，老兵以下是 0
@@ -283,7 +283,7 @@ const walkTo = (r, u, c, then, more = {}) => ({ do: 'go', u: u.id, path: pathTo(
 const veil = u => (u.k.hide ? (!u.hide && u.fuel > u.k.hide.burn * 4 ? 'hide' : u.hide && u.fuel < u.k.hide.burn * 2 + 4 ? 'show' : null) : null);
 
 export function* think(g, level = 'normal') {
-  if (level === 'nightmare') { const it = ponder(g); let r; do r = it.next(); while (!r.done); level = r.value; }
+  if (level === 'nightmare') level = decide(g);
   const me = g.players[g.turn], turn = g.turn, my = () => g.turn === turn && !g.over;
   let m = new Mind(g, level);
 
@@ -435,6 +435,8 @@ function choose(m, c, later) {
   const want = Math.min(12, Math.max(3, Math.ceil(walkable.length * m.P.foot))) + Math.min(5, Math.floor(fighters * m.P.more));
   const keep = later.filter(s => terrain(g, s).make === 'land').length * 1000, budget = me.funds - (foot < want ? keep : 0);
   const land = terrain(g, c).make === 'land';
+  // 推演的时候会叫它试别的买法：头一件先买 P.buy 那种，save 是今天不买大件
+  if (m.P.buy && !m.bought) { const k = menu.find(x => x.id === m.P.buy); if (k) { m.bought = true; return k; } }
   // 困在岛上的人要船要飞机
   const isle = land && !walkable.length && !m.foe.some(e => far(g, 'tread', e.c)[c] < 999);
   const sea = m.targets.filter(t => far(g, 'boots', t)[homeSpot(m)] >= 999).length;
@@ -444,7 +446,7 @@ function choose(m, c, later) {
 
   let best = null;
   for (const k of menu) {
-    const cost = priceOf(g, me, k); if (cost > budget || !k.range) continue;
+    const cost = priceOf(g, me, k); if (cost > budget || !k.range || (m.P.buy === 'save' && !k.foot)) continue;
     const s = appeal(m, k, c, count) * (k.foot ? 1 : Math.min(1.6, 0.55 + cost / Math.max(4000, me.funds) * m.P.big)); if (!best || s > best[0]) best = [s, k, cost];
   }
   // 好东西差一点钱就攒一攒，但工厂不能一直空着。（试过让它为了明天的大件今天不造，胜率掉到两成半，手慢就是输）

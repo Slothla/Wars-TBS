@@ -1,34 +1,47 @@
-// 推演，只有“噩梦”用。出手前先把十几种打法各在脑子里走一遍：自己走完这回合，对面照名将的路数还手，自己再走一回合，
-// 看到那时候谁的家底厚，挑结局最好的那种来打。
+// 推演，只有“噩梦”用。出手前先在脑子里打：十几种打法，每种都先照着走完这一回合，后面四天两边全交给名将接着下，
+// 换几副骰子多打几遍，看哪种赢面大。走法定了，再用同样的办法挑这回合买什么兵。
+//
+// 早先只推三步，比谁家底厚，会被眼前的便宜骗。有一局真人的棋谱：第六天它冲上去换血，三步之后账面是赚的，一路打到底只赢三成八；
+// 缩着不动账面是亏的，打到底能赢七成二。试下来，看得远是关键：往后看不到三天，骰子掷多少遍都白搭。
 //
 // 不作弊：
 //   推演里换一副新骰子，真打会掷出几点它猜不到
 //   看不见的敌人先从推演里拿掉，战雾里只摆上自己记得的那几个；对面手里有多少钱也当不知道
-// 也不看真实时间，同一个局面在哪台机器上都选同一种打法。要想好一会儿，所以每推一步就停一下，画面那边分着跑才不卡。
+// 也不看真实时间，同一个局面在哪台机器上都选同一种打法。
 //
+// 这里只排活、算分，不管活在哪儿干：网页上分给几个后台线程（crew.js），命令行里就地干（decide）。
 // brain.js 和这里互相引用：那边的 think 碰到噩梦就来问这里，这里推演又要用那边的 think。两边都只在函数里用对方，没有先后问题。
 import { TERRAIN, CAPTURE } from '../data/terrain.js';
-import { clone, make, put, lift, foes, powersReady, stars, starsNeeded } from '../rules/game.js';
+import { UNITS } from '../data/units.js';
+import { clone, make, put, lift, foes, powersReady, priceOf, stars, starsNeeded } from '../rules/game.js';
 import { sees } from '../rules/sight.js';
 import { play } from '../rules/play.js';
 import { BASE, think, share } from './brain.js';
 
+const DAYS = 4, EVEN = 22000;                                    // 往后打几天；没打完的按家底折成赢面，差两万二折成七成三，这是数了三百多局名将互打得来的
+// 一轮一轮淘汰：walks 挑走法，buys 挑买法，[这轮打完留几种, 每种打几遍]；loose 是另外随手抖几种打法。
+// 大平原、四方那种大图，打一遍要十几倍的时间，就少打几遍，不然一回合要想上一分钟
+const FULL = { loose: 12, walks: [[5, 2], [2, 3], [1, 4]], buys: [[4, 2], [2, 4], [1, 4]] }, LIGHT = { loose: 4, walks: [[4, 1], [2, 1], [1, 2]], buys: [[3, 1], [1, 2]] };
+const effort = g => (g.geo.n * g.units.length * g.players.length > 24000 ? LIGHT : FULL);
+
 // 几种打法，都是在名将的脾气上改一两样：照常、胆大、不要命、缩着、护着贵家伙、抢地盘、盯着打死、去堵门
 const STYLES = [{}, { fear: 0.6 }, { fear: 0.25 }, { fear: 2.2 }, { cage: 0.5 }, { greed: 1.4 }, { kill: 0.6, focus: 0.8 }, { door: 9000 }];
 // 再随手抖几种没名堂的，好处是能撞出上面想不到的走法
-const LOOSE = 6, KNOBS = ['fear', 'bold', 'brave', 'aim', 'focus', 'kill', 'take', 'base', 'greed', 'foe', 'done', 'pull', 'first', 'door', 'star', 'fix'];
+const KNOBS = ['fear', 'bold', 'brave', 'aim', 'focus', 'kill', 'take', 'base', 'greed', 'foe', 'done', 'pull', 'first', 'door', 'star', 'fix'];
 
-function styles(g) {
+function styles(g, loose) {
   const list = [...STYLES]; let q = (g.rng ^ 0x1234567) >>> 0;
   const rnd = () => { q = (Math.imul(q, 1664525) + 1013904223) >>> 0; return q / 4294967296; }, bend = () => rnd() + rnd() + rnd() + rnd() - 2;
-  for (let i = 0; i < LOOSE; i++) list.push(Object.fromEntries(KNOBS.map(k => [k, k === 'pull' ? Math.min(0.9, Math.max(0.3, BASE.pull + bend() * 0.2)) : BASE[k] * Math.exp(bend())])));
+  for (let i = 0; i < loose; i++) list.push(Object.fromEntries(KNOBS.map(k => [k, k === 'pull' ? Math.min(0.9, Math.max(0.3, BASE.pull + bend() * 0.2)) : BASE[k] * Math.exp(bend())])));
   const ready = powersReady(g.players[g.turn]); if (ready.length) list.push({ cast: 0 }, ...ready.map(cast => ({ cast })));      // 能开招的时候，开和不开都推一遍
   return list;
 }
+// 买法：照旧、今天不买大件，还有买得起的每一种各当一回头一件
+const goods = g => { const p = g.players[g.turn]; return [null, 'save', ...UNITS.filter(k => k.range && priceOf(g, p, k) <= p.funds).map(k => k.id)]; };
 
 // 推演用的棋盘：自己知道多少就摆多少
 export function table(g) {
-  const h = clone(g), me = h.players[h.turn], them = h.players.filter(p => foes(h, p.i, me.i)); h.rng = Math.imul(g.rng ^ 0x5bd1e995, 1540483477) | 0; share(g, h);
+  const h = twin(g), me = h.players[h.turn], them = h.players.filter(p => foes(h, p.i, me.i)); h.rng = Math.imul(g.rng ^ 0x5bd1e995, 1540483477) | 0;
   const dark = h.units.filter(u => foes(h, u.p, me.i) && !sees(h, me.team, u)); for (const u of dark) lift(h, u);
   if (h.fog) {
     for (const [id, m] of Object.entries(me.mem ?? {})) if (!h.by.has(+id) && !h.grid[m.c]) put(h, { ...make(h, m.k, m.p, m.c), id: +id, hp: m.hp });
@@ -37,10 +50,12 @@ export function table(g) {
   if (h.fog || dark.length) for (const p of them) p.had = false;                         // 看不见不等于没有，别在推演里就把人家当打光了
   return h;
 }
+const twin = g => { const h = clone(g); share(g, h); return h; };
+const dice = (a, b) => { let x = Math.imul(a ^ Math.imul(b, 0x9e3779b9), 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); return (x ^ (x >>> 16)) | 0; };
 
 // 到那时候谁的家底厚，折成钱：部队、据点、手里的钱、攒的星
-function worth(h, me) {
-  const team = h.players[me].team, side = p => (h.players[p].team === team ? 1 : -1); if (h.over) return (h.over.team === team ? 1 : -1) * (1e7 - h.day * 1000);
+export function worth(h, me) {
+  const team = h.players[me].team, side = p => (h.players[p].team === team ? 1 : -1);
   let v = 0; const men = u => (u.k.cost + 500) * u.hp / 100 + (u.load?.reduce((n, x) => n + men(x), 0) ?? 0);
   for (const u of h.units) v += side(u.p) * men(u);
   for (let c = 0; c < h.own.length; c++) {
@@ -57,20 +72,37 @@ function* walk(h, level, note) {
   const who = h.turn; for (const cmd of think(h, level)) { note?.push(JSON.stringify(cmd)); play(h, cmd); yield; if (h.over || h.turn !== who) return; }
   if (!h.over && h.turn === who) play(h, { do: 'end' });
 }
-const round = h => h.players.length * 2;
 
-// 每推一步停一下，停的时候报一声推到第几种、一共几种。最后交出挑中的脾气
-export function* ponder(g) {
-  const me = g.turn, list = styles(g), seen = new Set(); let best = null;
-  for (const [i, style] of list.entries()) {
-    const h = table(g), note = [], at = [i + 1, list.length];
-    try {
-      for (const _ of walk(h, style, note)) yield at;
-      const key = note.join(); if (seen.has(key)) continue; seen.add(key);               // 跟前面哪种走得一模一样，不用再推
-      for (let k = round(h); k && !h.over && h.turn !== me; k--) for (const _ of walk(h, {})) yield at;
-      if (!h.over && h.turn === me) for (const _ of walk(h, {})) yield at;
-    } catch { continue; }                                                                // 推演里走了步不通的棋，这种打法不要了
-    const v = worth(h, me); if (!best || v > best.v) best = { v, style };
-  }
-  return best?.style ?? {};
+// 一件活。look：只看这种打法这回合会怎么走，交回一串字，好认出哪几种其实一样。不然就用第 k 副骰子往下打一遍，交回赢面，0 到 1
+export function* job(base, { style, k = 0, look = false }) {
+  const h = twin(base), me = h.turn, team = h.players[me].team, late = () => h.day * h.players.length + h.turn, stop = late() + DAYS * h.players.length, note = look ? [] : null; if (!look) h.rng = dice(base.rng, k);
+  try {
+    for (const _ of walk(h, style, note)) yield;
+    if (look) return note.join();
+    while (!h.over && late() < stop) for (const _ of walk(h, {})) yield;
+  } catch { return look ? null : 0; }                                                    // 推演里走了步不通的棋，这种打法不要了
+  return h.over ? +(h.over.team === team) : 1 / (1 + Math.exp(-worth(h, me) / EVEN));
 }
+
+// 排活。一批一批交出去，要回每件活的分数，最后交出挑中的脾气
+export function* plan(g) {
+  const base = table(g), { loose, walks, buys } = effort(g);
+  const fresh = function* (list) {
+    const how = yield { base, jobs: list.map(style => ({ style, look: true })) }, seen = new Set();
+    return list.filter((_, i) => how[i] !== null && !seen.has(how[i]) && seen.add(how[i])).map(style => ({ style, sum: 0, n: 0 }));
+  };
+  const race = function* (arms, rounds, k) {
+    for (const [keep, times] of rounds) {
+      if (arms.length < 2) break;
+      const got = yield { base, jobs: Array.from({ length: times }, (_, j) => arms.map(a => ({ style: a.style, k: k + j }))).flat() }; k += times;      // 同一轮大家用同一副骰子，比起来才公平
+      got.forEach((v, i) => { const a = arms[i % arms.length]; a.sum += v; a.n++; });
+      arms = arms.sort((x, y) => y.sum / y.n - x.sum / x.n).slice(0, keep);
+    }
+    return arms[0];
+  };
+  const way = yield* race(yield* fresh(styles(g, loose)), walks, 1); if (!way) return {};
+  return (yield* race(yield* fresh(goods(g).map(buy => (buy ? { ...way.style, buy } : way.style))), buys, 101))?.style ?? way.style;
+}
+// 就地干完，命令行和测试用
+export const work = (base, one) => { const it = job(base, one); let r; do r = it.next(); while (!r.done); return r.value; };
+export function decide(g) { const p = plan(g); let r = p.next(); while (!r.done) { const { base, jobs } = r.value; r = p.next(jobs.map(one => work(base, one))); } return r.value; }

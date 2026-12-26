@@ -10,7 +10,7 @@ import { UNITS, U, MAIN, SIDE } from '../src/data/units.js';
 import { MAPS } from '../src/data/maps.js';
 import { TERRAIN, T } from '../src/data/terrain.js';
 import { LEVELS, LEVEL_NAME, think } from '../src/ai/brain.js';
-import { ponder, table } from '../src/ai/ahead.js';
+import { decide, table } from '../src/ai/ahead.js';
 import { newTape, jot, replay, toText, fromText } from '../src/rules/tape.js';
 
 const FIELD = { id: 't', name: '试验场', seats: 2, rows: [
@@ -181,9 +181,10 @@ test('每天开始自动攒半颗星，替补攒一半，攒满就停', () => {
   p.cos[0].charge = 1e9; flip(g); flip(g); assert.equal(stars(p.cos[0]), starsNeeded(p.cos[0], 2));
 });
 
-test('后手送兵可以关掉', () => {
+test('后手的补偿：送兵、送一天的钱、不给', () => {
   const seats = [{ cos: ['dash'] }, { cos: ['bjorn'] }], n = gift => { const g = newGame({ map: MAPS[0], seats, gift }); return [0, 1].map(p => g.units.filter(u => u.p === p).length); };
-  assert.deepEqual(n(true), [1, 2]); assert.deepEqual(n(false), [1, 1]);
+  assert.deepEqual(n(true), [1, 2]); assert.deepEqual(n(false), [1, 1]); assert.deepEqual(n('cash'), [1, 1]); const cash = (map, how, k = 2) => { const g = newGame({ map: MAPS.find(m => m.id === map), seats: Array.from({ length: k }, () => ({ cos: ['liv'] })), gift: how, funds: 500 }); begin(g); return g.players.map(p => p.funds); };
+  assert.deepEqual(cash('first', 'cash'), [3500, 3500]); assert.deepEqual(cash('first', true), [3500, 500]); assert.deepEqual(cash('gorge', 'cash'), [4500, 500], '本来就公平的图不补'); assert.deepEqual(cash('cross', 'cash', 4), [5500, 5500, 5500, 500]);
 });
 
 test('兵力记录：每天一笔，终局再一笔，赶在败方撤走之前', () => {
@@ -195,7 +196,7 @@ test('兵力记录：每天一笔，终局再一笔，赶在败方撤走之前',
 test('对手五档：名字和系数一一对应，精锐夹在老兵和名将中间，先手胜率每档每种资金都测过', () => {
   assert.deepEqual(Object.keys(LEVELS), Object.keys(LEVEL_NAME)); const { normal, elite, hard } = LEVELS;
   for (const k of Object.keys(hard)) assert.ok(elite[k] >= Math.min(normal[k], hard[k]) - 1e-9 && elite[k] <= Math.max(normal[k], hard[k]) + 1e-9, k);
-  for (const m of MAPS.filter(x => x.odds)) for (const lv of ['normal', 'elite', 'hard']) for (const f of [0, 10000, 30000]) assert.equal(m.odds[lv]?.[f]?.length, 2, `${m.name} ${lv} ${f}`);
+  for (const m of MAPS.filter(x => x.odds)) for (const lv of ['normal', 'elite', 'hard']) for (const f of [0, 10000, 30000]) assert.equal(m.odds[lv]?.[f]?.length, 3, `${m.name} ${lv} ${f}：送兵、不给、送钱各一个数`);
   for (const lv of Object.keys(LEVELS)) { const g = newGame({ map: MAPS[0], seats: [{ cos: ['liv'], ai: lv }, { cos: ['dash'], ai: lv }], seed: 3 }); begin(g); for (let i = 0; i < 6; i++) { const t = g.turn; for (const c of think(g, lv)) play(g, c); assert.notEqual(g.turn, t, lv); } }
 });
 
@@ -211,11 +212,10 @@ test('一座厂一天只出一队；开着当日达，造出来的当场能动�
 });
 
 test('噩梦推演：不动真局面，同一个局面每次选一样；看不见的敌人改了、对面钱变了，它也不知道；骰子换过', () => {
-  const settle = g => { const it = ponder(g); let r; do r = it.next(); while (!r.done); return r.value; };
   const g = newGame({ map: MAPS[0], fog: true, seats: [{ cos: ['dash'] }, { cos: ['liv'] }], seed: 21 }); begin(g); for (let i = 0; i < 16; i++) for (const c of think(g, 'hard')) play(g, c);
-  assert.equal(g.turn, 0); const was = JSON.stringify(dump(g)), one = settle(g); assert.equal(JSON.stringify(dump(g)), was, '推演把真局面改了'); assert.deepEqual(settle(g), one);
+  assert.equal(g.turn, 0); const was = JSON.stringify(dump(g)), one = decide(g); assert.equal(JSON.stringify(dump(g)), was, '推演把真局面改了'); assert.deepEqual(decide(g), one);
   const mine = g.players[0].team, dark = g.units.filter(u => u.p === 1 && !sees(g, mine, u)); assert.ok(dark.length > 2, '这局得有几个看不见的敌人才测得出来');
-  const h = clone(g); for (const u of h.units) if (u.p === 1 && !sees(h, mine, u)) { u.hp = 37; u.k = U.giant; } h.players[1].funds = 99999; assert.deepEqual(settle(h), one, '偷看了');
+  const h = clone(g); for (const u of h.units) if (u.p === 1 && !sees(h, mine, u)) { u.hp = 37; u.k = U.giant; } h.players[1].funds = 99999; assert.deepEqual(decide(h), one, '偷看了');
   const t = table(g); assert.ok(t.units.every(u => u.p === 0 || g.players[0].mem[u.id] || sees(g, mine, g.by.get(u.id))), '推演里摆了没见过的敌人'); assert.notEqual(t.rng, g.rng); assert.equal(t.players[1].funds, 0); assert.equal(t.players[1].had, false);
   // 明着打的局：能赢就赢，别为了多打掉几个放跑司令部
   const w = start(); calm(w); add(w, 'inf', 0, 11, 6); w.cap[at(w, 11, 6)] = 10; for (const c of think(w, 'nightmare')) { play(w, c); if (w.over) break; } assert.equal(w.over?.team, 0);

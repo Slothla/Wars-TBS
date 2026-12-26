@@ -11,9 +11,9 @@ export const coOf = p => CO[p.cos[p.on].id];
 export const foes = (g, a, b) => g.players[a].team !== g.players[b].team;
 
 // setup: { map, seats: [{ cos: ['liv','dash'], ai: null | 'easy' | 'normal' | 'elite' | 'hard' | 'nightmare', team }], fog, income, funds, gift, seed, limit }
-//   gift  后手开局那一两队兵送不送
+//   gift  后手的补偿：true 送图上写好的那一两队兵，'cash' 不送兵、第一天多领一份收入，false 什么都不给
 export function newGame({ map, seats, fog = false, income = 1000, funds = 0, gift = true, seed = 1, limit = 0 }) {
-  const b = unfold(gift ? map : { ...map, extra: [] });
+  const b = unfold(gift === true ? map : { ...map, extra: [] });
   const g = {
     v: 1, map: { id: b.id, name: b.name, w: b.w, h: b.h }, t: b.t, own: b.own, cap: Array(b.t.length).fill(0),
     units: [], next: 1, day: 1, turn: 0, fog, income, limit, rng: seed | 0, over: null, log: [], used: [],
@@ -25,6 +25,7 @@ export function newGame({ map, seats, fog = false, income = 1000, funds = 0, gif
   if (g.players.length < b.seats) throw Error(`这张图要 ${b.seats} 个人`);
   wire(g);
   for (const [p, kind, c] of b.units) if (g.players[p]) put(g, make(g, kind, p, c));
+  if (gift === 'cash') for (const i of new Set((map.extra ?? []).map(e => e[0] - 1))) if (g.players[i]) g.players[i].funds += incomeOf(g, i);
   return g;
 }
 

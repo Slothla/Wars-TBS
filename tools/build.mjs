@@ -20,6 +20,8 @@ let js = out.outputFiles[0].text.replaceAll('</script', '<\\/script');
 // 指挥官头像如果放在 faces/ 里，也一起塞进来
 js = js.replace(/faces\/[\w.-]+\.(png|webp|jpg)/g, f => (existsSync(root + f) ? `data:image/${f.split('.').pop().replace('jpg', 'jpeg')};base64,${readFileSync(root + f).toString('base64')}` : f));
 const css = read('style.css').replace('url(vendor/font/smiley-sans.woff2)', `url(data:font/woff2;base64,${Buffer.from(font).toString('base64')})`);
+// 噩梦推演用的后台线程，单独打一份，当成一串字塞进页面，crew.js 会拿去开线程
+const mate = (await build({ entryPoints: [root + 'src/ai/worker.js'], bundle: true, format: 'iife', minify: true, charset: 'utf8', legalComments: 'none', write: false, target: 'es2022' })).outputFiles[0].text;
 let html = read('index.html'); const swap = (a, b) => { if (!html.includes(a)) throw Error('index.html 里找不到 ' + a); html = html.replace(a, () => b); };
-swap('<link rel="stylesheet" href="style.css">', `<style>\n${css}</style>`); swap('<script type="module" src="src/ui/app.js"></script>', `<script type="module">\n${js}</script>`);
+swap('<link rel="stylesheet" href="style.css">', `<style>\n${css}</style>`); swap('<script type="module" src="src/ui/app.js"></script>', `<script>globalThis.WARS_WORKER=${JSON.stringify(mate).replaceAll('</script', '<\\/script')}</script>\n<script type="module">\n${js}</script>`);
 writeFileSync(root + 'dist/wars-tbs.html', html); console.log(`dist/wars-tbs.html ${(html.length / 1024).toFixed(0)} KB，字体留了 ${[...text].length} 个字 ${(font.length / 1024).toFixed(0)} KB`);

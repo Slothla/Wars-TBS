@@ -16,7 +16,8 @@ import { canHit, canRoll, farthest, forecast, inRange, starsAt } from '../rules/
 import { clone, menuAt, terrain, ten, coOf, foes, powersReady } from '../rules/game.js';
 import { sees, view } from '../rules/sight.js';
 import { LEVEL_NAME, think } from '../ai/brain.js';
-import { ponder } from '../ai/ahead.js';
+import { plan } from '../ai/ahead.js';
+import { crew } from '../ai/crew.js';
 import { sound } from '../audio.js';
 
 // 每一步都从这里过，顺手记进棋谱
@@ -169,14 +170,12 @@ export function end(swap) {
 export async function cast(lv) { if (!myTurn() || S.mode === 'busy') return; const g = S.g, u = S.sel; sound('tap'); await order({ do: 'power', lv }); if (u && S.g === g && S.mode === 'idle' && myTurn() && g.by.get(u.id) === u && !u.done) pick(u, true); }
 export function nextUnit() { if (!myTurn() || S.mode === 'busy') return; const list = S.g.units.filter(u => u.p === S.me && !u.done); if (!list.length) return; S.turnI = ((S.turnI ?? -1) + 1) % list.length; const u = list[S.turnI]; S.board.goal.x = S.board.x(u.c); S.board.goal.z = S.board.z(u.c); S.board.tidy(); S.board.point(u.c); pick(u); }
 
-// 噩梦动手前要推演一会儿。每次只想几毫秒就让一让，画面照样动、镜头照样拖得动；想得久了就说一声推到第几种
-const breathe = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
+// 噩梦动手前先在脑子里打上百局，活交给后台线程。想得久了就报个数，免得人以为卡住了
 async function muse(g, level, alive) {
-  if (level !== 'nightmare') return level; const it = ponder(g), t0 = performance.now(); let t = t0, slice = 9, said = 0, r;
-  while (!(r = it.next()).done) {
-    if (performance.now() - t < slice) continue;
-    const [i, n] = r.value; if (i !== said && performance.now() - t0 > 500) { said = i; say(`${LEVEL_NAME[level]}在推演，第 ${i} / ${n} 种打法`, 0); }
-    const q = performance.now(); await breathe(); if (!alive()) break; t = performance.now(); slice = Math.min(60, Math.max(9, t - q));      // 画一帧花多久就接着想多久，慢机器上才不会光顾着画
+  if (level !== 'nightmare') return level; const it = plan(g), t0 = performance.now(); let n = 0, said = 0, r = it.next();
+  while (!r.done) {
+    const look = r.value.jobs[0]?.look, got = await crew(r.value, alive, () => { if (!look) n++; if (alive() && performance.now() - Math.max(t0 + 400, said) > 120) { said = performance.now(); say(`${LEVEL_NAME[level]}在脑子里先打一遍，打到第 ${n} 局`, 0); } });
+    if (!got || !alive()) return {}; r = it.next(got);
   }
   if (said) say(''); return r.value;
 }
