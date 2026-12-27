@@ -2,6 +2,7 @@
 //
 //   伤害 = (表上的数 × 攻击% + 运气 0~9 + 暴击多打的) × 自己剩几成血 × (200 - 防御 - 地形星 × 对方耐久)%
 //   暴击是加不是乘：乘的话步兵打超重坦还是挠痒痒，加的话谁都有机会碰瓷
+//   真伤（艾可）是上面全算完以后再加的，什么折扣都不打
 //   先手打完，活着的一方按剩下的血还手。间接部队不还手，也不会被还手。
 import { MAIN, SIDE } from '../data/units.js';
 import { POWER_BONUS } from '../data/cos.js';
@@ -20,10 +21,10 @@ export const farthest = (g, u) => { const p = g.players[u.p]; return u.k.range[1
 export const canRoll = (g, u) => { const p = g.players[u.p]; return !u.k.indirect || !!coOf(p).roll?.(p.pow); };   // 动了还能不能打
 export function inRange(g, u, from, to) { const d = g.geo.dist(from, to); return !!u.k.range && d >= u.k.range[0] && d <= farthest(g, u); }
 
-// 每家占了几座指挥塔。据点易手时 play.js 会把 g.radar 清空重算
-function towers(g, p) {
-  if (!g.radar) { g.radar = g.players.map(() => 0); for (let c = 0; c < g.t.length; c++) if (g.own[c] >= 0 && g.t[c] === T.tower) g.radar[g.own[c]]++; }
-  return g.radar[p];
+// 每家占了几座据点、里头几座是指挥塔。据点易手时 play.js 会把 g.radar 清空重算
+function tally(g) {
+  if (!g.radar) { const all = g.players.map(() => 0), tower = g.players.map(() => 0); for (let c = 0; c < g.t.length; c++) if (g.own[c] >= 0) { all[g.own[c]]++; if (g.t[c] === T.tower) tower[g.own[c]]++; } g.radar = { all, tower }; }
+  return g.radar;
 }
 
 // 算不算靠水：格子挨着水，或者赶上他涨潮的日子。day 不给就是今天，对手估明天要挨多少的时候会给明天
@@ -31,8 +32,8 @@ const soaked = (g, co, c, day) => g.wet[c] || !!co.tide?.(day);
 // 攻击百分比、防御百分比（防御里没算地形星）
 export function atkOf(g, u, foe, uc, fc, { back = false, run = 0, day = g.day } = {}) {
   const p = g.players[u.p], co = coOf(p);
-  let n = 100 + towers(g, u.p) * TOWER_ATK + (p.pow ? POWER_BONUS : 0);
-  if (co.atk) n += co.atk({ u, foe, lv: p.pow, back, run, wet: soaked(g, co, uc, day), by: u.k.indirect && !!foe && g.geo.nb[fc].some(c => g.grid[c] && g.grid[c] !== u && g.players[g.grid[c].p].team === p.team) });
+  let n = 100 + tally(g).tower[u.p] * TOWER_ATK + (p.pow ? POWER_BONUS : 0);
+  if (co.atk) n += co.atk({ u, foe, lv: p.pow, back, run, wet: soaked(g, co, uc, day), hold: tally(g).all[u.p], by: u.k.indirect && !!foe && g.geo.nb[fc].some(c => g.grid[c] && g.grid[c] !== u && g.players[g.grid[c].p].team === p.team) });
   return n;
 }
 export function defOf(g, u, uc, day = g.day) {
@@ -47,13 +48,15 @@ export const critOf = (g, u) => { const p = g.players[u.p]; return coOf(p).crit?
 // 摊平了算，一下平均多打几点。对手估计要挨多少的时候用
 export const midLuck = (g, u) => { const [a, b] = luckOf(g, u), [rate, more] = critOf(g, u); return (a + b) / 2 + rate * more; };
 
+// 这一下带几点真伤
+export const pureOf = (g, a, b, back = false) => { const p = g.players[a.p]; return coOf(p).pure?.({ u: a, foe: b, lv: p.pow, back }) ?? 0; };
 // a 在 ac 打站在 bc 的 b。opt: hpA hpB luck crit back run day
 export function hurt(g, a, b, ac, bc, { hpA = a.hp, hpB = b.hp, luck = 0, crit = false, back = false, run = 0, day = g.day } = {}) {
   const w = weapon(a, b); if (!w || hpA <= 0) return 0;
   const base = (w === 'main' ? MAIN : SIDE)[a.k.i][b.k.i];
   const soak = 200 - defOf(g, b, bc, day) - starsAt(g, b, bc) * ten(hpB);
   let n = (base * atkOf(g, a, b, ac, bc, { back, run, day }) / 100 + luck + (crit ? critOf(g, a)[1] : 0)) * ten(hpA) / 10 * Math.max(0, soak) / 100;
-  n = Math.min(hpB, Math.floor(n));
+  n = Math.min(hpB, Math.floor(n) + pureOf(g, a, b, back));
   if (n >= hpB && coOf(g.players[b.p]).floor?.({ hp: hpB }) && hpB > 1) n = hpB - 1;
   return n;
 }
@@ -67,7 +70,7 @@ export function forecast(g, a, b, ac = a.c) {
   const bc = b.c, run = g.geo.dist(a.c, ac), first = strikesFirst(g, a, b, ac, bc), can = answers(g, a, b, ac, bc) && !muted(g, a, b);
   // 一下最少、最多打多少：剩血最少的时候配最差的运气，剩血最多配最好的
   const swing = (hp, back, crit) => { const [x, y, xc, yc] = back ? [b, a, bc, ac] : [a, b, ac, bc]; return luckOf(g, x).map((luck, i) => (hp[i] > 0 ? hurt(g, x, y, xc, yc, { hpA: hp[i], luck, crit, back, run: back ? 0 : run }) : 0)); };
-  const out = { first, crit: critOf(g, a)[0], critBack: critOf(g, b)[0], way: weapon(a, b), wayBack: can ? weapon(b, a) : null }; let mine = [a.hp, a.hp], theirs = [b.hp, b.hp];
+  const out = { first, crit: critOf(g, a)[0], critBack: critOf(g, b)[0], way: weapon(a, b), wayBack: can ? weapon(b, a) : null, pure: pureOf(g, a, b) / 10 }; let mine = [a.hp, a.hp], theirs = [b.hp, b.hp];
   if (first) { out.back = swing(theirs, true); mine = [a.hp - out.back[1], a.hp - out.back[0]]; }
   out.hit = swing(mine, false);
   if (!first) { theirs = [b.hp - out.hit[1], b.hp - out.hit[0]]; out.back = can ? swing(theirs, true) : null; }
