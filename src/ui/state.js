@@ -7,7 +7,7 @@ const KEY = 'wars-tbs', store = { get(k) { try { return JSON.parse(localStorage.
 
 // 打包的时间，npm run build 写进去的。直接读 src/ 的开发页没有
 export const BUILD = globalThis.WARS_BUILD ?? '';
-export const opt = { duel: 'mine', speed: 1, sound: true, volume: 0.5, night: null, drag: 'auto', setup: null, ...store.get('opt') };
+export const opt = { duel: 'mine', speed: 1, sound: true, volume: 0.5, night: null, drag: 'auto', quality: 'auto', gear: 0, setup: null, ...store.get('opt') };
 export const keepOpt = () => store.set('opt', opt);
 export const isNight = () => opt.night ?? matchMedia('(prefers-color-scheme: dark)').matches;
 export const save = () => { if (S.g && !S.demo && !S.g.over) store.set('save', { g: dump(S.g), me: S.me, at: Date.now(), tape: S.tape }); };

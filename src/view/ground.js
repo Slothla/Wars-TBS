@@ -108,7 +108,7 @@ export class Ground {
   }
 
   // 拆掉：网格和坐标贴图都还给显卡
-  clear() { this.group.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); }); this.group.clear(); }
+  clear() { this.group.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); this.group.clear(); }
 
   build(L) {
     this.look = L; this.clear();

@@ -28,8 +28,8 @@ function badge(text, kind, color = '#17212b') {
 
 export class Board {
   constructor(canvas, { night = false } = {}) {
-    this.canvas = canvas; this.gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.gl.setPixelRatio(Math.min(2, devicePixelRatio || 1)); this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = T.PCFShadowMap; this.gl.shadowMap.autoUpdate = false;
+    this.canvas = canvas; this.gl = new T.WebGLRenderer({ canvas, antialias: true }); this.fine = { most: 2, dots: 3e6, shrink: 1 };      // 画多细，见 ui/pace.js
+    this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = T.PCFShadowMap; this.gl.shadowMap.autoUpdate = false;
     this.scene = new T.Scene(); this.fov = 30; this.cam = new T.PerspectiveCamera(this.fov, 1, 0.5, 160);
     this.hemi = new T.HemisphereLight(); this.sun = new T.DirectionalLight(); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0007; this.sun.shadow.normalBias = 0.02; this.scene.add(this.hemi, this.sun, this.sun.target);
     this.table = new T.Mesh(new T.CircleGeometry(90, 48), new T.MeshLambertMaterial()); this.table.rotation.x = -Math.PI / 2; this.table.position.y = -1.05; this.table.receiveShadow = true; this.scene.add(this.table);
@@ -257,7 +257,7 @@ export class Board {
   zoom(k, cx, cy) { this.hand++; const was = this.goal.dist, min = 5.2, max = this.whole(this.goal.yaw, this.goal.pitch).dist * 1.04; this.goal.dist = clamp(was * k, min, max); if (cx !== undefined) { const p = this.floorAt(cx, cy); if (p) { const t = 1 - this.goal.dist / was; this.goal.x += (p.x - this.goal.x) * t; this.goal.z += (p.z - this.goal.z) * t; } } this.leash(); }
   // 事情发生在画面外就把镜头挪过去
   follow(c, tight = 0.78) { if (this.goal.dist > this.base * 0.9 && Math.hypot(this.goal.x, this.goal.z) < 1.2) return false; const p = this.v.set(this.x(c), 0, this.z(c)).project(this.cam), W = this.canvas.clientWidth, H = this.canvas.clientHeight, fx = 1 - (this.pad.l + this.pad.r) / W, fy = 1 - (this.pad.t + this.pad.b) / H, ox = (this.pad.l - this.pad.r) / W, oy = (this.pad.b - this.pad.t) / H; if (Math.abs(p.x - ox) > fx * tight || Math.abs(p.y - oy) > fy * tight) { this.goal.x = this.x(c); this.goal.z = this.z(c); this.tidy(); return true; } return false; }
-  resize() { const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return; const q = this.gl.getPixelRatio(), f = Math.floor; if (this.canvas.width !== f(w * q) || this.canvas.height !== f(h * q)) { const k = this.goal.dist / this.base; this.gl.setSize(w, h, false); if (this.ground) { this.fit(); this.goal.dist = this.now.dist = this.base * Math.min(1.06, k); } this.fx.resize(this.canvas.height, this.fov); } }
+  resize() { const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return; const { most, dots, shrink } = this.fine, q = Math.max(0.5, Math.min(devicePixelRatio || 1, most, Math.sqrt(dots / (w * h))) * shrink), f = Math.floor; if (Math.abs(q - this.gl.getPixelRatio()) > 0.004) this.gl.setPixelRatio(q); if (this.canvas.width !== f(w * q) || this.canvas.height !== f(h * q)) { const k = this.goal.dist / this.base; this.gl.setSize(w, h, false); if (this.ground) { this.fit(); this.goal.dist = this.now.dist = this.base * Math.min(1.06, k); } this.fx.resize(this.canvas.height, this.fov); } }
 
   // ── 点到了哪 ──
   rayAt(cx, cy) { const r = this.canvas.getBoundingClientRect(); this.ray.setFromCamera(new T.Vector2((cx - r.left) / r.width * 2 - 1, 1 - (cy - r.top) / r.height * 2), this.cam); return this.ray.ray; }
@@ -273,15 +273,17 @@ export class Board {
 
   // ── 每一帧 ──
   get busy() { return this.tweens.length > 0 || this.fx.busy; }
+  // 画面上有没有东西在动：棋子、爆炸、镜头、转身。水和旗子不算
+  get moving() { const n = this.now, G = this.goal; return this.busy || !!this.quake || this.dirty || this.astir || Math.abs(G.yaw - n.yaw) + Math.abs(G.pitch - n.pitch) + Math.abs(G.x - n.x) + Math.abs(G.z - n.z) + Math.abs(G.dist - n.dist) > 0.01 || Math.abs(this.pad.t - this.ease.t) + Math.abs(this.pad.b - this.ease.b) > 1; }
   update(dt) {
     this.time += dt; SHARED.uTime.value = still ? 0 : this.time; const run = dt * this.speed;
     for (let guard = 0, left = run; guard < 40 && left > 0; guard++) { const list = this.tweens.splice(0); let used = left; for (const w of list) { w.t = Math.min(1, w.t + left / w.time); w.fn(w.curve(w.t)); if (w.t >= 1) w.done(); else this.tweens.push(w); } left -= used; }
     this.fx.step(run);
     const k = 1 - Math.exp(-dt * 11); this.now.yaw += (this.goal.yaw - this.now.yaw) * k; for (const f of ['pitch', 'dist', 'x', 'z']) this.now[f] += (this.goal[f] - this.now[f]) * k; for (const f in this.pad) this.ease[f] += (this.pad[f] - this.ease[f]) * k; if (this.quake) { this.quake *= Math.exp(-dt * 7); if (this.quake < 0.004) this.quake = 0; }
     this.ground?.face(((Math.round(this.now.yaw / (Math.PI / 2)) % 4) + 4) % 4);
-    const slot = Math.floor(this.time / 0.9), z = clamp(0.27 + this.now.dist * 0.0125, 0.34, 0.62);
+    this.astir = false; const slot = Math.floor(this.time / 0.9), z = clamp(0.27 + this.now.dist * 0.0125, 0.34, 0.62);
     const grow = clamp(34 * this.now.dist * 2 * Math.tan(this.fov * Math.PI / 360) / (this.canvas.clientHeight || 1), 1, 1.3), ease1 = 1 - Math.exp(-dt * 9); if (Math.abs(grow - (this.grow ?? 0)) > 0.004) { this.grow = grow; this.dirty = true; }   // 拉远了部队画大一圈
-    for (const o of this.units.values()) { o.body.scale.setScalar(o.big * (o.wide ? 1 + (this.grow - 1) * 0.3 : this.grow)); if (!(o.hold > this.time)) { const d = angle(o.yaw, this.pose(o.p, o.k)); if (Math.abs(d) > 0.004) { o.yaw += still ? d : d * ease1; o.body.rotation.y = o.yaw; this.dirty = true; } } for (const [m, a, v] of o.spin) m.rotation[a] += v * dt; const t = o.tags.length ? o.tags[slot % o.tags.length] : null; o.tag.visible = !!t; if (t) { o.tag.material = badge(...t); corner(o.tag, z * 0.82, -0.29, -0.1); } if (o.hp.visible) corner(o.hp, z, 0.27, -0.1); if (o.id === this.hot && !still) o.body.position.y = o.lift + Math.abs(Math.sin(this.time * 5.5)) * 0.07; else if (o.wasHot && o.id !== this.hot) o.body.position.y = o.lift; o.wasHot = o.id === this.hot; }
+    for (const o of this.units.values()) { o.body.scale.setScalar(o.big * (o.wide ? 1 + (this.grow - 1) * 0.3 : this.grow)); if (!(o.hold > this.time)) { const d = angle(o.yaw, this.pose(o.p, o.k)); if (Math.abs(d) > 0.004) { o.yaw += still ? d : d * ease1; o.body.rotation.y = o.yaw; this.dirty = this.astir = true; } } for (const [m, a, v] of o.spin) m.rotation[a] += v * dt; const t = o.tags.length ? o.tags[slot % o.tags.length] : null; o.tag.visible = !!t; if (t) { o.tag.material = badge(...t); corner(o.tag, z * 0.82, -0.29, -0.1); } if (o.hp.visible) corner(o.hp, z, 0.27, -0.1); if (o.id === this.hot && !still) o.body.position.y = o.lift + Math.abs(Math.sin(this.time * 5.5)) * 0.07; else if (o.wasHot && o.id !== this.hot) o.body.position.y = o.lift; o.wasHot = o.id === this.hot; }
     if (this.cursor.visible) { const s = still ? 1 : 1 + Math.sin(this.time * 5) * 0.035; this.cursor.scale.set(s, 1, s); }
     if (!still && this.g && (this.flagT = (this.flagT ?? 0) + dt) > 0.05) { this.flagT = 0; for (const [key, m] of this.bases) if (key.endsWith('/flag')) { m.userData.list.forEach((c, i) => m.setMatrixAt(i, this.m4.makeRotationY(0.9 + Math.sin(this.time * 2.6 + c) * 0.16).setPosition(this.x(c) - 0.355, 0.8, this.z(c) - 0.36))); m.instanceMatrix.needsUpdate = true; } }
   }

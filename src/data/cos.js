@@ -16,11 +16,11 @@
 //   crit(lv)        [暴击概率, 暴击倍数]
 //   luck(lv)        [最少, 最多] 伤害浮动的范围，大家都是 0 到 9
 //   grab(u, lv)     占领一次算几点
-//   rush(lv)        造出来的部队当天能动
+//   rush(lv, k)     造出来的 k 当天能不能动
 //   twice(u)        大招一开，动过的这种部队能再动一次。对手看见这一条，会先让它们动完再开
 //   cast(g, p, lv, do)   开招那一刻发生的事，do 里是规则提供的几个动作
 //   dawn(g, p, do)  每天开始时发生的事
-const foot = u => u.foot, land = u => u.kind === 'land', melee = u => u.kind === 'land' && !u.indirect && !!u.range;
+const copter = u => u.id === 'heli' || u.id === 'lift', foot = u => u.foot, land = u => u.kind === 'land', melee = u => u.kind === 'land' && !u.indirect && !!u.range;
 
 export const COS = [
   {
@@ -60,12 +60,12 @@ export const COS = [
   {
     id: 'heron', name: '赫伦', en: 'Heron', from: '苍鲸舰队', icon: 'wing', face: '',
     bio: '老飞行员，说话像机场广播，天塌下来也不改语速。',
-    day: { name: '哪儿都能起飞', say: '工厂也能造两种直升机。飞机攻击和防御各 +20，每天不自己耗油' },
+    day: { name: '哪儿都能起飞', say: '工厂也能造两种直升机，造出来当天就能飞。飞机攻击和防御各 +10，每天不自己耗油' },
     p1: { name: '低空掠过', star: 4, say: '飞机移动 +2，攻击再 +20' },
     p2: { name: '再飞一圈', star: 6, say: '飞机移动 +1，攻击再 +10，已经动过的飞机全部能再动一次' },
-    helipad: true, noburn: u => u.kind === 'air',
-    atk: x => (x.u.k.kind === 'air' ? [20, 40, 30][x.lv] : 0),
-    def: x => (x.u.k.kind === 'air' ? 20 : 0),
+    helipad: true, rush: (lv, k) => copter(k), noburn: u => u.kind === 'air',
+    atk: x => (x.u.k.kind === 'air' ? [10, 30, 20][x.lv] : 0),
+    def: x => (x.u.k.kind === 'air' ? 10 : 0),
     move: (u, lv) => (u.kind === 'air' ? [0, 2, 1][lv] : 0),
     twice: u => u.kind === 'air',
     cast(g, p, lv, act) { if (lv === 2) act.ready(p, u => this.twice(u.k)); },

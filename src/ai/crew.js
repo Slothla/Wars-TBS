@@ -2,13 +2,15 @@
 import { dump } from '../rules/game.js';
 import { job } from './ahead.js';
 
-let hands = null, broken = false, serial = 0, drop = null;
+let hands = null, broken = false, serial = 0, drop = null, most = 4;
+// 最多雇几个。只用一半的核，剩下的留给画面和人家别的软件；全占上的话，核少的笔记本会整台卡住
+export function staff(n) { if (n === most) return; most = n; if (hands && !drop) { for (const h of hands) h.w.terminate(); hands = null; } }
 function hire() {
   if (hands || broken) return hands;
   try {
     // 单文件版没有 worker.js 可以拿，打包时把它整个塞在 WARS_WORKER 里
     const inside = globalThis.WARS_WORKER, url = inside ? URL.createObjectURL(new Blob([inside], { type: 'text/javascript' })) : new URL('./worker.js', import.meta.url);
-    hands = Array.from({ length: Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 2) - 1)) }, () => ({ w: new Worker(url, inside ? {} : { type: 'module' }), base: null, quit: null }));
+    hands = Array.from({ length: Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 2) >> 1)) }, () => ({ w: new Worker(url, inside ? {} : { type: 'module' }), base: null, quit: null }));
   } catch { quit(); }
   return hands;
 }

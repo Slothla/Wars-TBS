@@ -22,7 +22,7 @@ import { decide } from './ahead.js';
 export const BASE = {
   noise: 0, build: 1, patience: 0.75, hoard: 1.5,
   fear: 1.09, bold: 1, brave: 1.83, aim: 0.9, focus: 0.425, kill: 0.0971, take: 0.522, base: 0.211, thief: 0.6, body: 1933, first: 352,
-  cage: 0.0459, gun: 1.1, haul: 0.242, shy: 1.99, wall: 0.195, wall2: 0.325, herd: 1, leash: 1,
+  cage: 0.0459, gun: 1.1, haul: 0.242, shy: 1.99, wall: 0.195, wall2: 0.325, herd: 1, leash: 1, dart: 3,
   greed: 0.722, foe: 0.708, done: 4.67, begin: 0.0741, grab: 1.48, slowly: 0.479,
   pull: 0.663, match: 0.62, least: 273, star: 0.00486, fix: 0.0699, door: 1107,
   foot: 1.35, more: 5.09, thrift: 0.562, need: 5.97, dish: 1.5, soak: 1.87, same: 1.3,
@@ -32,7 +32,7 @@ export const BASE = {
 const PLAIN = {
   noise: 0, build: 1, patience: 0.75, hoard: 0,
   fear: 1.27, bold: 0.981, brave: 1.88, aim: 0.444, focus: 0.363, kill: 0.181, take: 0.449, base: 0.206, thief: 0.608, body: 1440, first: 434,
-  cage: 0.1, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0,
+  cage: 0.1, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0, dart: 0,
   greed: 0.735, foe: 0.47, done: 3.52, begin: 0.163, grab: 1.6, slowly: 0.683,
   pull: 0.57, match: 0.38, least: 295, star: 0.00425, fix: 0.162, door: 1540,
   foot: 1.13, more: 0.793, good: 1.08, bad: 1.74, same: 0.817, big: 0.788,
@@ -42,7 +42,7 @@ const PLAIN = {
 const GREEN = {
   noise: 0, build: 1, patience: 0.75, hoard: 0,
   fear: 0.8, bold: 0.4, brave: 1.1, aim: 0.55, focus: 0.36, kill: 0.35, take: 0.95, base: 0.35, thief: 0.8, body: 900, first: 400,
-  cage: 0, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0,
+  cage: 0, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0, dart: 0,
   greed: 1.15, foe: 1.45, done: 1.25, begin: 0.4, grab: 0.5, slowly: 0.84,
   pull: 0.82, match: 0.55, least: 250, star: 0.006, fix: 0.11, door: 1800,
   foot: 0.55, more: 0.25, good: 1.7, bad: 0.75, same: 0.95, big: 0.9,
@@ -336,6 +336,12 @@ class Mind {
     }
     return { act, stay, r };
   }
+  // 当天就能动的 k，今天在 c 造一架，马上能捞到多少：打一下的账，减去飞出来站着的账
+  strike(k, c) {
+    const key = k.i * 4096 + c; if (this.struck?.tick !== this.g.tick) this.struck = { tick: this.g.tick, all: new Map() }; let v = this.struck.all.get(key); if (v !== undefined) return v; this.plan(); this.crowd();
+    const o = this.options({ id: -1, k, p: this.me.i, c, hp: 100, fuel: k.fuel, ammo: k.ammo, done: false, moved: false, hide: false, hits: 0, again: false, load: k.carry ? [] : null });
+    this.struck.all.set(key, v = o.act ? Math.max(0, o.act.score - Math.max(0, o.stay?.score ?? 0)) : 0); return v;
+  }
   salvo() {
     const g = this.g; let best = null;
     for (const e of this.foe) for (const c of g.geo.ring(e.c, 0, SILO.range)) {
@@ -374,13 +380,13 @@ export function* think(g, level = 'normal') {
     yield { do: 'power', lv: cast }; if (!my()) return; m.look();
   }
   do {
-    if (coOf(me).rush?.(me.pow)) { yield* produce(m); m.look(); }
+    const quick = k => coOf(me).rush?.(me.pow, k), some = coOf(me).rush && UNITS.some(quick); if (some) { yield* produce(m, quick); m.look(); }      // 造出来当天就能动的，先造
     yield* fightPhase(m, my); if (!my()) return;
     yield* ferry(m, my); if (!my()) return;
     yield* marchPhase(m, my); if (!my()) return;
     m.look(); yield* produce(m);
-    // 开着“造出来马上能动”的招：回合开头厂里都站着上回合造的，挪开了才造得出来，所以造完还得再动一轮
-    if (coOf(me).rush?.(me.pow)) { m.look(); if (m.mine.some(u => u.fresh && !u.done)) { yield* fightPhase(m, my); if (!my()) return; yield* marchPhase(m, my); if (!my()) return; } }
+    // 造出来马上能动的：回合开头厂里都站着上回合造的，挪开了才造得出来，所以造完还得再动一轮
+    if (some) { m.look(); if (m.mine.some(u => u.fresh && !u.done)) { yield* fightPhase(m, my); if (!my()) return; yield* marchPhase(m, my); if (!my()) return; } }
     if (me.duo !== 1) break;
     yield { do: 'end' }; if (!my()) return;                 // 合击的第二轮
     m = new Mind(g, level);
@@ -503,23 +509,26 @@ function heading(m, car) {
 }
 
 // ── 生产 ──
-function* produce(m) {
+// only 是只造哪几种，别的厂想好要造什么，先把钱给它留着，等大家动完再造
+function* produce(m, only) {
   const g = m.g, me = m.me, G = g.geo; m.look(); m.plan();
   let sites = []; for (let c = 0; c < G.n; c++) if (g.own[c] === me.i && terrain(g, c).make && !g.grid[c]) sites.push(c);
   if (!sites.length) return;
   const near = c => Math.min(99, ...m.foe.map(e => G.dist(c, e.c)), ...m.targets.map(t => G.dist(c, t) + 4)); sites.sort((a, b) => near(a) - near(b));
+  let held = 0;
   while (sites.length && g.turn === me.i && !g.over) {
-    const c = sites.shift(), pick = choose(m, c, sites); if (!pick) continue;
+    const c = sites.shift(), was = m.bought, pick = choose(m, c, sites, held); if (!pick) continue;
+    if (only && !only(pick)) { held += priceOf(g, me, pick); m.bought = was; continue; }
     yield { do: 'make', at: c, kind: pick.id };
     m.mine = g.units.filter(x => x.p === me.i);
   }
 }
-function choose(m, c, later) {
-  const g = m.g, me = m.me, menu = menuAt(g, c).filter(k => priceOf(g, me, k) <= me.funds); if (!menu.length || m.mine.length >= LIMIT) return null;
+function choose(m, c, later, held = 0) {
+  const g = m.g, me = m.me, cash = me.funds - held, quick = k => coOf(me).rush?.(0, k), menu = menuAt(g, c).filter(k => priceOf(g, me, k) <= cash); if (!menu.length || m.mine.length >= LIMIT) return null;
   const count = f => m.mine.reduce((n, u) => n + (f(u.k) ? 1 : 0) + (u.load?.filter(x => f(x.k)).length ?? 0), 0);
   const walkable = m.targets.filter(t => far(g, 'boots', t)[c] < 28 || far(g, 'boots', t)[c] < 999), foot = count(k => k.foot), fighters = count(k => k.range && !k.foot);
   const want = Math.min(12, Math.max(3, Math.ceil(walkable.length * m.P.foot))) + Math.min(5, Math.floor(fighters * m.P.more));
-  const keep = later.filter(s => terrain(g, s).make === 'land').length * 1000, budget = me.funds - (foot < want ? keep : 0);
+  const keep = later.filter(s => terrain(g, s).make === 'land').length * 1000, budget = cash - (foot < want ? keep : 0);
   const land = terrain(g, c).make === 'land';
   // 推演的时候会叫它试别的买法：头一件先买 P.buy 那种，save 是今天不买大件
   if (m.P.buy && !m.bought) { const k = menu.find(x => x.id === m.P.buy); if (k) { m.bought = true; return k; } }
@@ -535,19 +544,19 @@ function choose(m, c, later) {
   const slot = me.cos[me.on], lack = starsNeeded(slot, 2) - stars(slot), waiting = !me.pow && lack > 0 && lack <= m.P.hoard && coOf(me).price?.(2) < 1;
 
   if (m.P.thrift > 0.4) {                                                    // 几座厂一起算账：这座造什么，要看剩下的钱在后面几座还能换来多少
-    const quiet = m.P.buy === 'save' || waiting, worth = new Map(), of = s => { const kind = terrain(g, s).make; let l = worth.get(kind); if (!l) worth.set(kind, l = menuAt(g, s).filter(k => k.range && !(quiet && !k.foot) && priceOf(g, me, k) <= me.funds).map(k => [k, priceOf(g, me, k), (k.id === 'inf' && foot < want ? Math.max(m.P.need, quality(m, k, s, count)) : quality(m, k, s, count)) * k.cost])); return l; };
-    const unit = 500, n = Math.floor(me.funds / unit); let rest = Float64Array.from({ length: n + 1 }, (_, i) => i * unit * m.P.thrift);
+    const quiet = m.P.buy === 'save' || waiting, worth = new Map(), of = s => { const kind = coOf(me).helipad ? s : terrain(g, s).make; let l = worth.get(kind); if (!l) worth.set(kind, l = menuAt(g, s).filter(k => k.range && !(quiet && !k.foot) && priceOf(g, me, k) <= cash).map(k => [k, priceOf(g, me, k), (k.id === 'inf' && foot < want ? Math.max(m.P.need, quality(m, k, s, count)) : quality(m, k, s, count)) * k.cost + (quick(k) ? m.P.dart * m.strike(k, s) : 0)])); return l; };
+    const unit = 500, n = Math.floor(cash / unit); let rest = Float64Array.from({ length: n + 1 }, (_, i) => i * unit * m.P.thrift);
     for (const s of later) { const next = rest.slice(); for (const [, price, v] of of(s)) { const d = Math.ceil(price / unit); for (let i = d; i <= n; i++) { const x = v + rest[i - d]; if (x > next[i]) next[i] = x; } } rest = next; }
-    let top = [rest[n], null]; for (const [k, price, v] of of(c)) { const x = v + rest[Math.floor((me.funds - price) / unit)]; if (x > top[0]) top = [x, k]; }
+    let top = [rest[n], null]; for (const [k, price, v] of of(c)) { const x = v + rest[Math.floor((cash - price) / unit)]; if (x > top[0]) top = [x, k]; }
     return top[1];
   }
   let best = null;
   for (const k of menu) {
     const cost = priceOf(g, me, k); if (cost > budget || !k.range || ((m.P.buy === 'save' || waiting) && !k.foot)) continue;
-    const s = appeal(m, k, c, count) * (k.foot ? 1 : Math.min(1.6, 0.55 + cost / Math.max(4000, me.funds) * m.P.big)); if (!best || s > best[0]) best = [s, k, cost];
+    const s = appeal(m, k, c, count) * (k.foot ? 1 : Math.min(1.6, 0.55 + cost / Math.max(4000, cash) * m.P.big)); if (!best || s > best[0]) best = [s, k, cost];
   }
   // 好东西差一点钱就攒一攒，但工厂不能一直空着。（试过让它为了明天的大件今天不造，胜率掉到两成半，手慢就是输）
-  if (best && land && best[1].foot && me.funds > 4500 && foot >= want + 3) return null;
+  if (best && land && best[1].foot && cash > 4500 && foot >= want + 3) return null;
   return best && best[0] > 0.05 ? best[1] : land && foot < want + 2 ? menu.find(k => k.id === 'inf') ?? null : null;
 }
 const homeSpot = m => { const g = m.g; const c = g.own.findIndex((o, i) => o === m.me.i && g.t[i] === T.hq); return c >= 0 ? c : m.mine[0]?.c ?? 0; };

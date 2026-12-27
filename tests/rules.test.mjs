@@ -12,7 +12,7 @@ import { MAPS } from '../src/data/maps.js';
 import { TERRAIN, T } from '../src/data/terrain.js';
 import { LEVELS, LEVEL_NAME, think } from '../src/ai/brain.js';
 import { decide, table } from '../src/ai/ahead.js';
-import { newTape, midTape, jot, replay, toText, fromText } from '../src/rules/tape.js';
+import { RULES, newTape, midTape, fits, jot, replay, toText, fromText } from '../src/rules/tape.js';
 
 const FIELD = { id: 't', name: '试验场', seats: 2, rows: [
   'HF......~~~~',
@@ -157,9 +157,15 @@ test('指挥官：每个人的能力都真的生效', () => {
   { const g = duel('echo', 0), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 2, 5); flip(g); go(g, b, 2, 5, 'hit', { at: a.id }); flip(g); assert.equal(b.hits, 1, '它进攻时吃到的反击也算挨过一下'); flip(g); assert.equal(b.hits, 0); }
   { const g = duel('dash', 2), a = add(g, 'tank', 0, 2, 4), b = add(g, 'inf', 1, 2, 5, { hp: 10 }), c = add(g, 'inf', 1, 3, 4, { hp: 10 }); play(g, { do: 'go', u: a.id, then: 'hit', at: b.id }); assert.ok(!a.done); play(g, { do: 'go', u: a.id, then: 'hit', at: c.id }); assert.ok(a.done, '只能再动一次'); }
   { const g = duel('heron', 0), h = add(g, 'heli', 0, 5, 5, { done: true }), t = add(g, 'tank', 0, 4, 5, { done: true }); g.players[0].cos[0].charge = STAR * 7; play(g, { do: 'power', lv: 2 }); assert.ok(!h.done && t.done); }
+  { const make = (id, kind) => { const g = duel(id, 0), c = at(g, 1, 0); g.players[0].funds = 50000; if (id === 'mil' && kind === 'heli') { g.t[c] = T.airport; } play(g, { do: 'make', at: c, kind }); return [g, g.grid[c]]; };
+    const [g, h] = make('heron', 'heli'); assert.ok(!h.done, '赫伦的直升机造出来当天能飞'); assert.ok(!make('heron', 'lift')[1].done); assert.ok(make('heron', 'tank')[1].done && make('mil', 'heli')[1].done, '别的兵、别人的直升机都不行');
+    go(g, h, 3, 0); assert.ok(h.done); g.players[0].cos[0].charge = STAR * 7; play(g, { do: 'power', lv: 2 }); assert.ok(!h.done, '当天造的，飞过了也算进“再飞一圈”'); }
   { const g = duel('tide', 0), t = add(g, 'tank', 1, 6, 4); g.players[0].cos[0].charge = STAR * 9; play(g, { do: 'power', lv: 2 }); flip(g); assert.equal(moveOf(g, t), 4); flip(g); assert.equal(moveOf(g, t), 6); }
 });
 
+test('棋谱：只改了某个指挥官的数，没有他的旧局照样读得通', () => {
+  const tape = (v, ...cos) => ({ v, seats: cos.map(c => ({ cos: [c] })) }); assert.ok(fits(tape(RULES, 'heron', 'liv'))); assert.ok(fits(tape(2, 'liv', 'bjorn'))); assert.ok(!fits(tape(2, 'liv', 'heron'))); assert.ok(!fits(tape(1, 'liv', 'bjorn'))); assert.ok(!fits({ seats: [{ cos: ['liv'] }] }));
+});
 test('存档：存下来再读，接着打一模一样', () => {
   const g = calm(start(['lucky', 'echo'], 'tag', { seed: 99, fog: true })), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 2, 5), h = clone(g);
   for (const x of [g, h]) { play(x, { do: 'go', u: a.id, then: 'hit', at: b.id }); play(x, { do: 'end' }); play(x, { do: 'end' }); }

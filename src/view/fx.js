@@ -45,7 +45,7 @@ export class Fx {
       const k = 1 - o.life / o.full, al = o.alpha * Math.min(1, (1 - k) * 2.6), i = n * 3, j = n * 4;
       this.pos[i] = o.x; this.pos[i + 1] = o.y; this.pos[i + 2] = o.z; this.col[j] = (o.a.r + (o.b.r - o.a.r) * k) * al; this.col[j + 1] = (o.a.g + (o.b.g - o.a.g) * k) * al; this.col[j + 2] = (o.a.b + (o.b.b - o.a.b) * k) * al; this.col[j + 3] = o.glow ? 0 : al; this.size[n * 3] = o.size; this.size[n * 3 + 1] = o.shape; this.size[n * 3 + 2] = o.r; n++;
     }
-    this.list = keep; const g = this.pts.geometry; g.setDrawRange(0, n); for (const a of ['position', 'aCol', 'aSize']) g.attributes[a].needsUpdate = true;
+    this.list = keep; const g = this.pts.geometry; g.setDrawRange(0, n); if (n) for (const a of ['position', 'aCol', 'aSize']) g.attributes[a].needsUpdate = true;
     for (const m of this.beams) if (m.visible) { m.life -= dt; m.material.opacity = Math.max(0, m.life / m.full); m.visible = m.life > 0; }
     for (const m of this.rings) if (m.visible) { m.life -= dt; const k = 1 - Math.max(0, m.life / m.full); m.scale.setScalar(0.15 + (m.r - 0.15) * (1 - (1 - k) ** 2)); m.material.opacity = 0.85 * (1 - k); m.visible = m.life > 0; }
   }

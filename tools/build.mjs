@@ -4,11 +4,12 @@
 // 为什么不让玩家直接读 src/：四十来个小文件，浏览器各存各的十分钟，刷新之后常常新旧混着用。真出过：一局打到一半，对手的脑子换了一版。
 // 只有一个文件就不会，刷新一定是整套新的。
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import subset from 'subset-font';
 import fontverter from 'fontverter';
 
-const root = new URL('..', import.meta.url).pathname, read = f => readFileSync(root + f, 'utf8');
+const root = fileURLToPath(new URL('..', import.meta.url)), read = f => readFileSync(root + f, 'utf8');
 const walk = d => readdirSync(root + d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]));
 
 // 标题字体有 1 MB 多，只留下界面真的用到的字。开源协议要求改过的字体不能再叫原名，所以把里面的名字换掉
