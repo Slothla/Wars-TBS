@@ -1,6 +1,6 @@
 // 把规则返回的“发生了什么”一件件演出来。
 import { S, opt, seen, eyes, team, learn } from './state.js';
-import { pop, say, banner, cutin, plates, refresh, card } from './hud.js';
+import { pop, say, banner, cutin, plates, refresh, card, highTide } from './hud.js';
 import { $, el, paintArmy } from './bits.js';
 import { ARMIES } from '../data/armies.js';
 import { CO } from '../data/cos.js';
@@ -80,7 +80,7 @@ async function run(evs, g) {
     else if (e.t === 'swap') say(`${ARMIES[e.p].name}换人，${CO[e.co].name}上场`);
     else if (e.t === 'slow') say(`${ARMIES[e.p].name}的潮水漫上来了，敌方下回合移动 -${e.n}`, 2600);
     else if (e.t === 'pay') { if (e.c === undefined) { if (friend(e.p)) say(`${e.why}到账 ¥${e.n}`); } else if (friend(e.p) || visible(e.c)) { if (friend(e.p)) sound('coin'); pop(e.c, `${e.why} +¥${e.n}`, 'good'); await b.pause(0.25); } }
-    else if (e.t === 'turn') { S.sel = null; settle(); refresh(); if (!S.demo) { const p = g.players[e.p]; if (friend(e.p)) sound('turn'); await banner(`第 ${e.day} 天`, `${ARMIES[e.p].name} ${CO[p.cos[p.on].id].name}`, e.p); } }
+    else if (e.t === 'turn') { S.sel = null; settle(); refresh(); if (!S.demo) { const p = g.players[e.p]; if (friend(e.p)) sound('turn'); await banner(`第 ${e.day} 天`, `${ARMIES[e.p].name} ${CO[p.cos[p.on].id].name}${highTide(g, e.day) ? '，涨潮' : ''}`, e.p); } }
     else if (e.t === 'income') { if (friend(e.p) && !S.demo) sound('coin'); }
     else if (e.t === 'out') { if (!S.demo) await banner(`${ARMIES[e.p].name}出局`, { hq: '司令部丢了', rout: '部队打光了', quit: '认输了' }[e.why], e.p); }
     plates();

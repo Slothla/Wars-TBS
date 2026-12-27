@@ -4,7 +4,7 @@ import { $, el, face, meter, money, paintArmy, shield, starSvg } from './bits.js
 import { ARMIES } from '../data/armies.js';
 import { CO, COS } from '../data/cos.js';
 import { TERRAIN, CAPTURE, T } from '../data/terrain.js';
-import { terrain, ten, powersReady, incomeOf, holds, stars, starsNeeded } from '../rules/game.js';
+import { terrain, ten, coOf, powersReady, incomeOf, holds, stars, starsNeeded } from '../rules/game.js';
 import { moveOf, supply } from '../rules/move.js';
 import { LEVEL_NAME } from '../ai/brain.js';
 
@@ -13,6 +13,8 @@ export const say = (text, ms = 1900) => { const n = $('toast'); n.textContent = 
 // 这边是电脑在打的话，难度叫什么。人在打就是空的
 export const levelOf = p => (p.ai && !S.demo ? LEVEL_NAME[p.ai] ?? '' : '');
 
+// 泰德在场就报潮：两边都算得到，涨潮那天他推，退潮那天推他
+export const highTide = (g, day = g.day) => g.players.some(p => !p.out && coOf(p).tide?.(day));
 // ── 指挥官牌 ──
 export function plates() {
   const g = S.g, box = $('plates'); if (!g) return box.replaceChildren();
@@ -25,7 +27,7 @@ export function plates() {
       other ? el('span', { class: 'mate' }, face(other.id, p.i, 'small'), el('i', { style: `--f:${Math.min(1, stars(other) / starsNeeded(other, 2))}` })) : null), p.i);
     return n;
   }));
-  $('day').textContent = `第 ${g.day} 天`;
+  const high = highTide(g); $('day').textContent = `第 ${g.day} 天${high ? '，涨潮' : highTide(g, g.day + 1) ? '，明天涨潮' : ''}`; S.board.high = high;
 }
 
 // ── 右下按钮 ──

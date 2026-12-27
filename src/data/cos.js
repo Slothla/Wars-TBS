@@ -20,6 +20,7 @@
 //   twice(u)        大招一开，动过的这种部队能再动一次。对手看见这一条，会先让它们动完再开
 //   cast(g, p, lv, do)   开招那一刻发生的事，do 里是规则提供的几个动作
 //   dawn(g, p, do)  每天开始时发生的事
+//   tide(day)       第几天涨潮。涨潮那天全军都算靠水，界面会提前一天说
 const copter = u => u.id === 'heli' || u.id === 'lift', foot = u => u.foot, land = u => u.kind === 'land', melee = u => u.kind === 'land' && !u.indirect && !!u.range;
 
 export const COS = [
@@ -75,9 +76,10 @@ export const COS = [
   {
     id: 'tide', name: '泰德', en: 'Tide', from: '苍鲸舰队', icon: 'wave', face: '',
     bio: '懒洋洋的老船长，钓鱼比打仗认真。',
-    day: { name: '靠水吃水', say: '站在水里、沙滩上或者紧挨着水的部队，攻防 +10' },
-    p1: { name: '涨潮', star: 4, say: '哪儿都算靠水，加成变成 +15，船移动 +1' },
+    day: { name: '靠水吃水', say: '站在水里、沙滩上或者紧挨着水的部队，攻防 +10。每三天涨一次潮，那天全军都算靠水' },
+    p1: { name: '起浪', star: 4, say: '哪儿都算靠水，加成变成 +15，船移动 +1' },
     p2: { name: '大潮', star: 7, say: '哪儿都算靠水，加成变成 +20，敌人全军下回合移动 -2' },
+    tide: day => day % 3 === 0,
     atk: x => (x.lv ? [0, 15, 20][x.lv] : x.wet ? 10 : 0),
     def: x => (x.lv ? [0, 15, 20][x.lv] : x.wet ? 10 : 0),
     move: (u, lv) => (lv === 1 && u.kind === 'sea' ? 1 : 0),

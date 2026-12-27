@@ -288,6 +288,7 @@ export class Board {
     for (let guard = 0, left = run; guard < 40 && left > 0; guard++) { const list = this.tweens.splice(0); let used = left; for (const w of list) { w.t = Math.min(1, w.t + left / w.time); w.fn(w.curve(w.t)); if (w.t >= 1) w.done(); else this.tweens.push(w); } left -= used; }
     this.fx.step(run);
     const k = 1 - Math.exp(-dt * 11); this.now.yaw += (this.goal.yaw - this.now.yaw) * k; for (const f of ['pitch', 'dist', 'x', 'z']) this.now[f] += (this.goal[f] - this.now[f]) * k; for (const f in this.pad) this.ease[f] += (this.pad[f] - this.ease[f]) * k; if (this.quake) { this.quake *= Math.exp(-dt * 7); if (this.quake < 0.004) this.quake = 0; }
+    if (this.ground?.water) { const y = this.ground.water.position; y.y += ((this.high ? WATER + 0.055 : WATER) - y.y) * (1 - Math.exp(-dt * 1.6)); }      // 涨潮那天水面高一截，慢慢漫上来
     this.ground?.face(((Math.round(this.now.yaw / (Math.PI / 2)) % 4) + 4) % 4);
     this.astir = false; const slot = Math.floor(this.time / 0.9), z = clamp(0.27 + this.now.dist * 0.0125, 0.34, 0.62);
     const grow = clamp(34 * this.now.dist * 2 * Math.tan(this.fov * Math.PI / 360) / (this.canvas.clientHeight || 1), 1, 1.3), ease1 = 1 - Math.exp(-dt * 9); if (Math.abs(grow - (this.grow ?? 0)) > 0.004) { this.grow = grow; this.dirty = true; }   // 拉远了部队画大一圈

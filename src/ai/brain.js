@@ -159,7 +159,7 @@ class Mind {
     if (!memo) this.expo.set(key, memo = new Float32Array(g.geo.n).fill(-1));
     if (memo[c] < 0) {
       let keep = 1; const { hp, hits, moved } = u; u.hp = 100; u.moved = !still;
-      for (const [e, z, crowd] of this.zone) if (z[c] && canHit(e, u)) { let p = this.P.aim; if (this.P.herd) { const w = Math.min(100, baseHit(e.k, k)) * k.cost; p = Math.min(0.95, p * Math.min(1, w / (crowd + 0.5 * w)) ** this.P.herd); } keep *= 1 - p * hurt(g, e, u, e.c, c, { luck: midLuck(g, e) }) / 100; }
+      for (const [e, z, crowd] of this.zone) if (z[c] && canHit(e, u)) { let p = this.P.aim; if (this.P.herd) { const w = Math.min(100, baseHit(e.k, k)) * k.cost; p = Math.min(0.95, p * Math.min(1, w / (crowd + 0.5 * w)) ** this.P.herd); } keep *= 1 - p * hurt(g, e, u, e.c, c, { luck: midLuck(g, e), day: e.p > this.me.i ? g.day : g.day + 1 }) / 100; }
       u.hp = hp; u.hits = hits; u.moved = moved; memo[c] = 1 - keep;
     }
     return Math.min(1, memo[c] * 100 / Math.max(20, u.hp));

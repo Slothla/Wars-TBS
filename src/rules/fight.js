@@ -26,16 +26,18 @@ function towers(g, p) {
   return g.radar[p];
 }
 
+// 算不算靠水：格子挨着水，或者赶上他涨潮的日子。day 不给就是今天，对手估明天要挨多少的时候会给明天
+const soaked = (g, co, c, day) => g.wet[c] || !!co.tide?.(day);
 // 攻击百分比、防御百分比（防御里没算地形星）
-export function atkOf(g, u, foe, uc, fc, { back = false, run = 0 } = {}) {
+export function atkOf(g, u, foe, uc, fc, { back = false, run = 0, day = g.day } = {}) {
   const p = g.players[u.p], co = coOf(p);
   let n = 100 + towers(g, u.p) * TOWER_ATK + (p.pow ? POWER_BONUS : 0);
-  if (co.atk) n += co.atk({ u, foe, lv: p.pow, back, run, wet: g.wet[uc], by: u.k.indirect && !!foe && g.geo.nb[fc].some(c => g.grid[c] && g.grid[c] !== u && g.players[g.grid[c].p].team === p.team) });
+  if (co.atk) n += co.atk({ u, foe, lv: p.pow, back, run, wet: soaked(g, co, uc, day), by: u.k.indirect && !!foe && g.geo.nb[fc].some(c => g.grid[c] && g.grid[c] !== u && g.players[g.grid[c].p].team === p.team) });
   return n;
 }
-export function defOf(g, u, uc) {
+export function defOf(g, u, uc, day = g.day) {
   const p = g.players[u.p], co = coOf(p);
-  return 100 + (p.pow ? POWER_BONUS : 0) + (co.def ? co.def({ u, lv: p.pow, wet: g.wet[uc] }) : 0);
+  return 100 + (p.pow ? POWER_BONUS : 0) + (co.def ? co.def({ u, lv: p.pow, wet: soaked(g, co, uc, day) }) : 0);
 }
 export const starsAt = (g, u, c) => (u.k.kind === 'air' ? 0 : terrain(g, c).star);
 // 这一下的运气最少多少、最多多少
@@ -45,12 +47,12 @@ export const critOf = (g, u) => { const p = g.players[u.p]; return coOf(p).crit?
 // 摊平了算，一下平均多打几点。对手估计要挨多少的时候用
 export const midLuck = (g, u) => { const [a, b] = luckOf(g, u), [rate, more] = critOf(g, u); return (a + b) / 2 + rate * more; };
 
-// a 在 ac 打站在 bc 的 b。opt: hpA hpB luck crit back run
-export function hurt(g, a, b, ac, bc, { hpA = a.hp, hpB = b.hp, luck = 0, crit = false, back = false, run = 0 } = {}) {
+// a 在 ac 打站在 bc 的 b。opt: hpA hpB luck crit back run day
+export function hurt(g, a, b, ac, bc, { hpA = a.hp, hpB = b.hp, luck = 0, crit = false, back = false, run = 0, day = g.day } = {}) {
   const w = weapon(a, b); if (!w || hpA <= 0) return 0;
   const base = (w === 'main' ? MAIN : SIDE)[a.k.i][b.k.i];
-  const soak = 200 - defOf(g, b, bc) - starsAt(g, b, bc) * ten(hpB);
-  let n = (base * atkOf(g, a, b, ac, bc, { back, run }) / 100 + luck + (crit ? critOf(g, a)[1] : 0)) * ten(hpA) / 10 * Math.max(0, soak) / 100;
+  const soak = 200 - defOf(g, b, bc, day) - starsAt(g, b, bc) * ten(hpB);
+  let n = (base * atkOf(g, a, b, ac, bc, { back, run, day }) / 100 + luck + (crit ? critOf(g, a)[1] : 0)) * ten(hpA) / 10 * Math.max(0, soak) / 100;
   n = Math.min(hpB, Math.floor(n));
   if (n >= hpB && coOf(g.players[b.p]).floor?.({ hp: hpB }) && hpB > 1) n = hpB - 1;
   return n;
