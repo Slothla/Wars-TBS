@@ -204,11 +204,14 @@ export function end(swap) {
 export async function cast(lv) { if (!myTurn() || S.mode === 'busy') return; const g = S.g, u = S.sel; sound('tap'); await order({ do: 'power', lv }); if (u && S.g === g && S.mode === 'idle' && myTurn() && g.by.get(u.id) === u && !u.done) pick(u, true); }
 export function nextUnit() { if (!myTurn() || S.mode === 'busy') return; const list = S.g.units.filter(u => u.p === S.me && !u.done); if (!list.length) return; S.turnI = ((S.turnI ?? -1) + 1) % list.length; const u = list[S.turnI]; S.board.goal.x = S.board.x(u.c); S.board.goal.z = S.board.z(u.c); S.board.tidy(); S.board.point(u.c); pick(u); }
 
-// 噩梦动手前先在脑子里打上百局，活交给后台线程。想得久了就报个数，免得人以为卡住了
+// 噩梦动手前先在脑子里试着打几遍，活交给后台线程。想得久了说一声，三个点轮着亮，免得人以为卡住了。
+// 别报打了几局：报过，玩家看着它算到三百多局还是输了，说它没面子
+const DOTS = ['●○○', '○●○', '○○●'];
 async function muse(g, level, alive) {
-  if (level !== 'nightmare') return level; const it = plan(g), t0 = performance.now(); let n = 0, said = 0, r = it.next();
+  if (level !== 'nightmare') return level; const it = plan(g), t0 = performance.now(); let part = 0, beat = 0, said = 0, r = it.next();
   while (!r.done) {
-    const look = r.value.jobs[0]?.look, got = await crew(r.value, alive, () => { if (!look) n++; if (alive() && performance.now() - Math.max(t0 + 400, said) > 120) { said = performance.now(); say(`${LEVEL_NAME[level]}在脑子里先打一遍，打到第 ${n} 局`, 0); } });
+    if (r.value.jobs[0]?.look) part++;      // 先挑怎么走，再挑买什么，各自开头都先看一眼
+    const got = await crew(r.value, alive, () => { if (alive() && performance.now() - Math.max(t0 + 400, said) > 280) { said = performance.now(); say(`${LEVEL_NAME[level]}在想${part > 1 ? '买什么' : '怎么走'} ${DOTS[beat++ % 3]}`, 0); } });
     if (!got || !alive()) return {}; r = it.next(got);
   }
   if (said) say(''); return r.value;

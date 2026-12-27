@@ -171,6 +171,12 @@ test('对手：运输机油只够回家就先回家，机场等着落飞机就�
   for (const c of think(g, 'hard')) { if (c.do === 'make') assert.notEqual(c.at, field, '机场得留给它落'); play(g, c); if (g.over || g.turn !== 0) break; } assert.ok(g.geo.dist(lift.c, field) <= had - 5, '载着人也得先回家');
   for (let k = 0; k < 3 && g.by.has(lift.id) && lift.fuel < 90; k++) { while (g.turn !== 0) { const t = g.turn; for (const c of think(g, 'easy')) { play(g, c); if (g.turn !== t) break; } } for (const c of think(g, 'hard')) { play(g, c); if (g.turn !== 0) break; } } assert.ok(g.by.has(lift.id), '没掉下去');
 });
+test('对手的奇兵：大招打到一半才攒满，名将当场就开，飞过的飞机再飞一圈；精锐不会，回合开头就满的不算', () => {
+  const field = (id, short) => { const g = calm(start(id, 'bjorn')); for (const [x, y] of [[2, 2], [4, 2], [6, 2]]) add(g, 'heli', 0, x, y); for (const [x, y] of [[3, 5], [5, 5], [6, 5], [7, 5]]) add(g, 'tank', 1, x, y); g.players[0].cos[0].charge = STAR * (CO[id].p2.star - short); g.players[0].funds = 0; g.tick++; return g; };
+  const run = (g, level) => { const log = []; for (const c of think(g, level)) { if (c.do === 'power') log.push('招' + c.lv); if (c.then === 'hit') log.push(g.by.get(c.u).k.id + c.u); play(g, c); if (g.over || g.turn !== 0) break; } return log; };
+  const log = run(field('heron', 0.3), 'hard'), k = log.indexOf('招2'); assert.ok(k > 0, '该打几下才满，不是一上来就开：' + log); assert.ok(log.slice(k + 1).some(x => log.slice(0, k).includes(x)), '开完得有飞过的再打一次：' + log);
+  assert.ok(!run(field('heron', 3), 'hard').includes('招2'), '差得远的开不了'); assert.ok(!run(field('heron', 0.3), 'elite').includes('招2'), '精锐还是老样子');
+});
 test('棋谱：只改了某个指挥官的数，没有他的旧局照样读得通', () => {
   const tape = (v, ...cos) => ({ v, seats: cos.map(c => ({ cos: [c] })) }); assert.ok(fits(tape(RULES, 'heron', 'liv'))); assert.ok(fits(tape(2, 'liv', 'bjorn'))); assert.ok(!fits(tape(2, 'liv', 'heron'))); assert.ok(!fits(tape(3, 'liv', 'heron'))); assert.ok(fits(tape(3, 'liv', 'bjorn'))); assert.ok(!fits(tape(1, 'liv', 'bjorn'))); assert.ok(!fits({ seats: [{ cos: ['liv'] }] }));
 });

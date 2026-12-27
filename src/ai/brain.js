@@ -397,14 +397,20 @@ export function* think(g, level = 'normal') {
     const who = cast > 1 && coOf(me).twice; if (who) { yield* fightPhase(m, my, who); if (!my()) return; yield* marchPhase(m, my, who); if (!my()) return; }
     yield { do: 'power', lv: cast }; if (!my()) return; m.look();
   }
+  // 奇兵：回合开头还差半颗星，打着打着攒满了大招，当场再想一次开不开。一个玩家拿赫伦就是这么破的局：满了就开，再飞一圈，一回合打掉一万七。
+  // 推演里替对面想的也是这颗脑子，所以自己会用，也就防得住别人用
+  const had = powersReady(me), full = () => m.P.gun && !cast && !me.pow && !had.includes(2) && powersReady(me).includes(2), burst = when => full() && surge(m, when);
   do {
     const quick = k => coOf(me).rush?.(me.pow, k), some = coOf(me).rush && UNITS.some(quick); if (some) { yield* produce(m, quick); m.look(); }      // 造出来当天就能动的，先造
-    yield* fightPhase(m, my); if (!my()) return;
+    yield* fightPhase(m, my, null, burst); if (!my()) return;
     yield* ferry(m, my); if (!my()) return;
     yield* marchPhase(m, my); if (!my()) return;
+    const deal = burst('shop'); if (deal) { yield { do: 'power', lv: 2 }; if (!my()) return; }
     m.look(); yield* produce(m);
+    if (deal) { m.look(); yield* fightPhase(m, my); if (!my()) return; yield* marchPhase(m, my); if (!my()) return; }      // 雷纳德开着大招造出来的，当天就能动
     // 造出来马上能动的：回合开头厂里都站着上回合造的，挪开了才造得出来，所以造完还得再动一轮
     if (some) { m.look(); if (m.mine.some(u => u.fresh && !u.done)) { yield* fightPhase(m, my); if (!my()) return; yield* marchPhase(m, my); if (!my()) return; } }
+    if (burst('end')) { yield { do: 'power', lv: 2 }; if (!my()) return; const who = coOf(me).twice; if (who) { m.look(); yield* fightPhase(m, my, who); if (!my()) return; yield* marchPhase(m, my, who); if (!my()) return; } }
     if (me.duo !== 1) break;
     yield { do: 'end' }; if (!my()) return;                 // 合击的第二轮
     m = new Mind(g, level);
@@ -415,8 +421,8 @@ export function* think(g, level = 'normal') {
   yield { do: 'end', swap };
 }
 
-// 先打、先占。who 是只让哪种部队动，不给就是全部
-function* fightPhase(m, my, who) {
+// 先打、先占。who 是只让哪种部队动，不给就是全部。burst 是每打完一下问一句：大招满了，现在开吗
+function* fightPhase(m, my, who, burst) {
   const g = m.g; let guard = 160;
   const cache = new Map();
   m.plan(); m.crowd();
@@ -434,6 +440,7 @@ function* fightPhase(m, my, who) {
     yield walkTo(r, u, act.cmd.c, act.cmd.then, act.cmd.at !== undefined ? { at: act.cmd.at } : {});
     if (!my()) return;
     if (m.glance() || g.fog) { m.zones(); m.plan(); cache.clear(); }
+    else if (burst?.('fight')) { yield { do: 'power', lv: 2 }; if (!my()) return; m.look(); m.plan(); cache.clear(); }
     else { const near = [from, act.cmd.c, foe].filter(x => x !== null); for (const [id] of cache) { const x = g.by.get(id); if (!x || near.some(c => g.geo.dist(c, x.c) <= x.k.move + (x.k.range?.[1] ?? 0) + 2)) cache.delete(id); } }
     m.crowd();
   }
@@ -625,6 +632,18 @@ function appeal(m, k, c, count) {
 }
 
 // ── 开招 ──
+// 打到一半攒满了，现在开划不划算。when：fight 还在打，shop 打完了还没造兵，end 收工前。等到下回合开头再开也行，所以得现在就有赚头
+function surge(m, when) {
+  const g = m.g, me = m.me, co = coOf(me), all = m.mine.filter(u => u.k.range), sum = l => l.reduce((n, u) => n + u.k.cost * u.hp / 100, 0);
+  const able = u => { const r = u.k.indirect && !co.roll?.(2) ? [u.c] : reach(g, u).list; return m.foe.some(e => canHit(u, e) && r.some(c => inRange(g, u, c, e.c))); };
+  if (co.twice) { if (when !== 'end') return false; m.look(); const again = all.filter(u => co.twice(u.k)); return again.length > 0 && again.filter(able).length >= Math.min(2, again.length); }      // 赫伦：等飞机都飞过再开
+  if (co.price?.(2) < 1) return when === 'shop' && me.funds > 14000;                        // 雷纳德：开完再去买
+  if (when === 'fight') return sum(all.filter(u => !u.done && able(u))) > 0.35 * sum(all);      // 剩下还没动的，够打一场
+  if (when !== 'end') return false;
+  if (co.heal) return m.mine.reduce((n, u) => n + Math.min(co.heal[2], 100 - u.hp) / 100 * u.k.cost, 0) > 11000;      // 莉芙：打完了再回血，挨过反击的也回得到
+  if (co.first || co.cast) { m.look(); m.plan(); return all.reduce((n, u) => n + m.risk(u, u.c) * u.k.cost, 0) > 0.28 * sum(all); }      // 比约恩抢先还手、泰德拖慢对面：下回合要挨打，收工前开正好护着
+  return false;
+}
 function wantPower(m) {
   const g = m.g, me = m.me, ready = powersReady(me); if (!ready.length) return 0;
   m.plan(); m.crowd();
@@ -646,6 +665,7 @@ function wantPower(m) {
   // 米尔的小招是射程 +1：本来够不着、多一格就够得着的炮值五千以上，就别憋了。真人拿她常这么开，推演里的名将从来不开，就老被打个措手不及
   if (lv === 1 && id === 'mil' && sum(m.mine.filter(u => u.k.indirect && u.k.range && !busy.includes(u) && m.foe.some(e => { const d = g.geo.dist(u.c, e.c); return canHit(u, e) && d >= u.k.range[0] && d <= u.k.range[1] + 1; }))) > 5000) return 1;
   if (lv === 1 && m.P.patience > 0.6 && !['liv', 'bjorn', 'tag'].includes(id)) return 0;          // 名将会憋大招
+  // 满了就开，别嫌招用不上：赫伦一架飞机都没有也开“再飞一圈”，看着傻，其实全军攻防 +10，再憋也是白憋。试过让他等飞机，初阵的胜率从 58% 掉到 35%
   if (special) return special() ? lv : full && share > (id === 'heron' ? 0.5 : 0.6) && id !== 'reynard' ? lv : 0;
   return share > need ? lv : 0;
 }
