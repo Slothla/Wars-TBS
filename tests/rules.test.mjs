@@ -170,7 +170,7 @@ test('对手：运输机油只够回家就先回家，机场等着落飞机就�
   for (let k = 0; k < 3 && g.by.has(lift.id) && lift.fuel < 90; k++) { while (g.turn !== 0) { const t = g.turn; for (const c of think(g, 'easy')) { play(g, c); if (g.turn !== t) break; } } for (const c of think(g, 'hard')) { play(g, c); if (g.turn !== 0) break; } } assert.ok(g.by.has(lift.id), '没掉下去');
 });
 test('棋谱：只改了某个指挥官的数，没有他的旧局照样读得通', () => {
-  const tape = (v, ...cos) => ({ v, seats: cos.map(c => ({ cos: [c] })) }); assert.ok(fits(tape(RULES, 'heron', 'liv'))); assert.ok(fits(tape(2, 'liv', 'bjorn'))); assert.ok(!fits(tape(2, 'liv', 'heron'))); assert.ok(!fits(tape(1, 'liv', 'bjorn'))); assert.ok(!fits({ seats: [{ cos: ['liv'] }] }));
+  const tape = (v, ...cos) => ({ v, seats: cos.map(c => ({ cos: [c] })) }); assert.ok(fits(tape(RULES, 'heron', 'liv'))); assert.ok(fits(tape(2, 'liv', 'bjorn'))); assert.ok(!fits(tape(2, 'liv', 'heron'))); assert.ok(!fits(tape(3, 'liv', 'heron'))); assert.ok(fits(tape(3, 'liv', 'bjorn'))); assert.ok(!fits(tape(1, 'liv', 'bjorn'))); assert.ok(!fits({ seats: [{ cos: ['liv'] }] }));
 });
 test('存档：存下来再读，接着打一模一样', () => {
   const g = calm(start(['lucky', 'echo'], 'tag', { seed: 99, fog: true })), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 2, 5), h = clone(g);
