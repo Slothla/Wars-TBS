@@ -17,6 +17,7 @@
 //   luck(lv)        [最少, 最多] 伤害浮动的范围，大家都是 0 到 9
 //   grab(u, lv)     占领一次算几点
 //   rush(lv)        造出来的部队当天能动
+//   twice(u)        大招一开，动过的这种部队能再动一次。对手看见这一条，会先让它们动完再开
 //   cast(g, p, lv, do)   开招那一刻发生的事，do 里是规则提供的几个动作
 //   dawn(g, p, do)  每天开始时发生的事
 const foot = u => u.foot, land = u => u.kind === 'land', melee = u => u.kind === 'land' && !u.indirect && !!u.range;
@@ -66,7 +67,8 @@ export const COS = [
     atk: x => (x.u.k.kind === 'air' ? [20, 40, 30][x.lv] : 0),
     def: x => (x.u.k.kind === 'air' ? 20 : 0),
     move: (u, lv) => (u.kind === 'air' ? [0, 2, 1][lv] : 0),
-    cast(g, p, lv, act) { if (lv === 2) act.ready(p, u => u.k.kind === 'air'); },
+    twice: u => u.kind === 'air',
+    cast(g, p, lv, act) { if (lv === 2) act.ready(p, u => this.twice(u.k)); },
     look: '四十多岁男性，灰白鬓角，旧式飞行夹克配白围巾，单手扶着耳机。站得笔直，表情像在播报天气',
     lines: { open: '各单位注意，本次航班不提供餐食。', p1: '高度三十米，请系好安全带。', p2: '返航？不，绕一圈，再来一次。', win: '感谢搭乘，地面温度适宜庆祝。', lose: '本次航班取消，抱歉。' },
   },

@@ -1,5 +1,5 @@
 // 鼠标、手指、键盘。
-//   电脑：左键点选，左键拖空地转视角，右键或中键拖平移，滚轮缩放，右键点一下是取消
+//   电脑：左键点选，左键拖空地转视角，从选中的部队身上拖出去是画路，右键或中键拖平移，滚轮缩放，右键点一下是取消
 //   手机：单指拖平移，从选中的部队身上拖出去是画路，双指捏缩放、拧转向、一起上下推调俯仰
 import { S, opt, myTurn } from './state.js';
 import { tap, trail, back, end, nextUnit, place, undo, grip, draw, land } from './play.js';
@@ -16,7 +16,7 @@ export function listen(canvas) {
   const pts = new Map(); let mode = null, moved = false, start = null, two = null, last = null; const b = () => S.board;
   const oneFinger = e => (opt.drag === 'turn' ? 'turn' : opt.drag === 'pan' ? 'pan' : e.pointerType === 'mouse' ? 'turn' : 'pan');
   const pair = () => { const [p, q] = [...pts.values()]; return { d: Math.hypot(p.x - q.x, p.y - q.y), a: Math.atan2(q.y - p.y, q.x - p.x), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
-  canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture?.(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { start = last = { x: e.clientX, y: e.clientY }; moved = false; mode = e.button === 2 || e.button === 1 ? 'pan' : oneFinger(e); start.button = e.button; if (e.pointerType !== 'mouse' && myTurn()) { const c = b().pick(e.clientX, e.clientY); if (grip(c)) { mode = 'draw'; start.c = c; } } } else if (pts.size === 2) { two = pair(); moved = true; if (mode === 'draw') mode = 'pan'; } });
+  canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture?.(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { start = last = { x: e.clientX, y: e.clientY }; moved = false; mode = e.button === 2 || e.button === 1 ? 'pan' : oneFinger(e); start.button = e.button; if (!e.button && myTurn()) { const c = b().pick(e.clientX, e.clientY); if (grip(c)) { mode = 'draw'; start.c = c; } } } else if (pts.size === 2) { two = pair(); moved = true; if (mode === 'draw') mode = 'pan'; } });
   canvas.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') hover(e); return; } pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size >= 2 && two) { const n = pair(); b().zoom(two.d / Math.max(20, n.d), n.x, n.y); let da = n.a - two.a; if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2; b().goal.yaw += da; const dy = n.y - two.y, dx = n.x - two.x; if (Math.abs(n.d - two.d) < 6 && Math.abs(dy) > Math.abs(dx)) b().turn(0, dy * 1.1); else b().slide(dx, dy); two = n; return; }
@@ -35,7 +35,7 @@ export function listen(canvas) {
     if (S.duel.on) { if (k === ' ' || k === 'enter' || k === 'escape') { e.preventDefault(); S.duel.end(); } return; }
     const step = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] }[k];
     if (step && !e.target.closest?.('#acts')) { e.preventDefault(); const y = b().now.yaw, q = ((Math.round(y / (Math.PI / 2)) % 4) + 4) % 4; let [dx, dy] = step; for (let i = 0; i < q; i++) [dx, dy] = [dy, -dx]; const at = S.at ?? 0, x = Math.max(0, Math.min(g.map.w - 1, at % g.map.w + dx)), z = Math.max(0, Math.min(g.map.h - 1, ((at / g.map.w) | 0) + dy)), c = z * g.map.w + x; b().point(c); card(c); trail(c); b().follow(c, 0.8); return; }
-    if (k === 'enter' || k === ' ') { if (e.target.closest?.('button')) return; e.preventDefault(); if (S.at >= 0) tap(S.at); } else if (k === 'escape') { if (myTurn() && !['idle', 'busy'].includes(S.mode)) back(); else S.ui.menu(); } else if (k === 'n' || k === 'tab') { e.preventDefault(); nextUnit(); } else if (k === 'z') undo(); else if (k === 'e') end(false); else if (k === 'v') S.ui.danger(); else if (k === 'm') S.ui.menu(); else if (k === 'q') b().goal.yaw += Math.PI / 4; else if (k === 'r') b().goal.yaw -= Math.PI / 4; else if (k === 'h' || k === 'home') b().home();
+    if (k === 'enter' || k === ' ') { if (e.target.closest?.('button')) return; e.preventDefault(); if (S.at >= 0) tap(S.at); } else if (k === 'escape') { if (myTurn() && !['idle', 'busy'].includes(S.mode)) back(); else S.ui.menu(); } else if (k === 'n' || k === 'tab') { e.preventDefault(); nextUnit(); } else if (k === 'j') { if (S.mode === 'picked') S.bond?.run(); } else if (k === 'z') undo(); else if (k === 'e') end(false); else if (k === 'v') S.ui.danger(); else if (k === 'm') S.ui.menu(); else if (k === 'q') b().goal.yaw += Math.PI / 4; else if (k === 'r') b().goal.yaw -= Math.PI / 4; else if (k === 'h' || k === 'home') b().home();
   });
   addEventListener('resize', () => place());
 }

@@ -367,7 +367,12 @@ export function* think(g, level = 'normal') {
   const me = g.players[g.turn], turn = g.turn, my = () => g.turn === turn && !g.over;
   let m = new Mind(g, level);
 
-  const want = m.P.cast ?? wantPower(m), cast = powersReady(me).includes(want) ? want : 0; if (cast) { yield { do: 'power', lv: cast }; if (!my()) return; m.look(); }
+  const want = m.P.cast ?? wantPower(m), cast = powersReady(me).includes(want) ? want : 0;
+  if (cast) {
+    // 赫伦的“再飞一圈”只管动过的飞机：先让它们飞完再开，开完再飞。以前一上来就开，等于白开
+    const who = cast > 1 && coOf(me).twice; if (who) { yield* fightPhase(m, my, who); if (!my()) return; yield* marchPhase(m, my, who); if (!my()) return; }
+    yield { do: 'power', lv: cast }; if (!my()) return; m.look();
+  }
   do {
     if (coOf(me).rush?.(me.pow)) { yield* produce(m); m.look(); }
     yield* fightPhase(m, my); if (!my()) return;
@@ -386,15 +391,15 @@ export function* think(g, level = 'normal') {
   yield { do: 'end', swap };
 }
 
-// 先打、先占
-function* fightPhase(m, my) {
+// 先打、先占。who 是只让哪种部队动，不给就是全部
+function* fightPhase(m, my, who) {
   const g = m.g; let guard = 160;
   const cache = new Map();
   m.plan(); m.crowd();
   while (guard-- && my()) {
     let best = null;
     for (const u of m.mine) {
-      if (u.done || !g.by.has(u.id)) continue;
+      if (u.done || !g.by.has(u.id) || (who && !who(u.k))) continue;
       let o = cache.get(u.id); if (!o) cache.set(u.id, o = m.options(u));
       if (!o.act) continue;
       const lead = o.act.score - (o.stay ? o.stay.score * (o.act.cmd.then === 'grab' ? 0.2 : m.P.base) : 0) + (u.k.indirect ? m.P.first : 0);
@@ -411,10 +416,10 @@ function* fightPhase(m, my) {
 }
 
 // 剩下的往前走，离敌人近的先走，给后面的让路
-function* marchPhase(m, my) {
+function* marchPhase(m, my, who) {
   const g = m.g; m.look(); m.plan();
   const gap = u => m.foe.reduce((n, e) => Math.min(n, g.geo.dist(u.c, e.c)), 99);
-  const last = u => (m.P.gun && u.k.indirect && u.k.range ? 100 : 0), list = m.mine.filter(u => !u.done).sort((a, b) => last(a) + gap(a) - last(b) - gap(b)); let back = false;
+  const last = u => (m.P.gun && u.k.indirect && u.k.range ? 100 : 0), list = m.mine.filter(u => !u.done && (!who || who(u.k))).sort((a, b) => last(a) + gap(a) - last(b) - gap(b)); let back = false;
   for (const u of list) {
     if (u.done || !g.by.has(u.id)) continue;
     if (!back && last(u)) { back = true; m.look(); m.plan(); }          // 远程最后走：人墙站好了，再看看敌人还过不过得来

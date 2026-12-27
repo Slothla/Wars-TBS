@@ -56,10 +56,11 @@ export function pick(u, quiet) {
   const edge = new Set(); if (u.k.range) for (const [c, how] of S.stops) if (how === 'stop' && (roll || c === u.c)) g.geo.ring(c, u.k.range[0], farthest(g, u)).forEach(x => edge.add(x)); for (const c of r.list) edge.delete(c);
   paint(S.range = { move: r.list, reach: u.k.indirect && !roll ? [] : [...edge], hit: [...S.shots.keys()].map(e => e.c), fire: halo(u, u.c) }); card(u.c); buttons();
 }
-// 点谁就是选谁：手里拿着一队，再点自己另一队还能动的，永远是换成它，不会顺手合流。真想合流，底下那排按钮最前面会多出一个
+// 点谁就是选谁：手里拿着一队，再点自己另一队还能动的，永远是换成它，不会顺手合流。真想合流，手机上底下那排按钮最前面会多出一个，电脑上就在它脚边冒出来
 function swap(u) {
   const a = S.sel, join = S.stops?.get(u.c) === 'join'; pick(u); if (!join) return;
-  S.bond = { name: `刚才那队${a.k.short}合进来`, note: `变成 ${Math.min(10, ten(a.hp) + ten(u.hp))} 耐久`, run: () => { pick(a, true); S.dest = u.c; S.path = pathTo(S.r, u.c); send({ then: 'join' }); } }; buttons();
+  S.bond = { c: u.c, name: `刚才那队${a.k.short}合进来`, note: `变成 ${Math.min(10, ten(a.hp) + ten(u.hp))} 耐久`, run: () => { pick(a, true); S.dest = u.c; S.path = pathTo(S.r, u.c); send({ then: 'join' }); } };
+  if (innerWidth <= 820) return buttons(); $('acts').replaceChildren(el('button', { class: 'btn main bond', title: `把${S.bond.name}（J）`, onclick: () => { sound('tap'); S.bond.run(); } }, '合进来', el('small', {}, S.bond.note.replace(' 耐久', '')))); $('acts').hidden = false; place();
 }
 // 鼠标划到哪、手指画到哪，箭头跟到哪。手快会跳格，所以从画好的路上找最靠后的、还走得到 c 的那一格接着走，前面画的都留着；实在接不上才走最近的
 export function trail(c) {
@@ -70,7 +71,7 @@ export function trail(c) {
   }
   S.board.path(S.path, S.board.get(u.id)?.boat); if (u.k.indirect && u.k.range) paint({ ...S.paint, fire: halo(u, S.path[S.path.length - 1]) });   // 鼠标划到哪，圈就跟到哪
 }
-// 手指从选中的部队（或者菜单里那个落点）按住拖出去，就是画路。松手的地方当成点了一下；拖到同类身上是要合流，拖到车上是要上车
+// 手指或者鼠标左键，从选中的部队（或者菜单里那个落点）按住拖出去，就是画路。松手的地方当成点了一下；拖到同类身上是要合流，拖到车上是要上车
 export const grip = c => ['picked', 'menu', 'target'].includes(S.mode) && !!S.sel && (c === S.sel.c || (c === S.dest && S.stops.get(c) === 'stop'));
 export function draw(c, from) { if (from !== undefined) { S.mode = 'picked'; $('acts').hidden = $('odds').hidden = true; S.board.ghost(null); S.dest = null; if (from === S.sel.c) S.path = [from]; paint(S.range); buttons(); } if (S.stops.has(c) || S.r.cost[c] >= 0) { S.board.point(c); trail(c); } }
 export function land(c) { const u = S.g.grid[c], end = S.path[S.path.length - 1]; if (u && S.shots.has(u)) return tap(c); const to = S.stops.has(c) ? c : end; if (to === S.sel.c || !S.stops.has(to)) return; S.dest = to; if (end !== to) S.path = pathTo(S.r, to); sound('tap'); card(to); menu(); }
@@ -115,7 +116,9 @@ function offer(list) {
 }
 // 电脑上菜单贴着部队，手机上固定在下面
 export function place() {
-  for (const id of ['acts', 'odds']) { const box = $(id); if (box.hidden || !S.g) continue; if (innerWidth <= 820) { box.style.left = box.style.top = ''; continue; } const c = id === 'odds' && S.target ? S.target.c : S.mode === 'launch' ? S.shotAt : S.dest; if (c === null || c === undefined) continue; const [x, y] = S.board.screen(c, 0.4), w = box.offsetWidth, h = box.offsetHeight, right = x + 56 + w < innerWidth - 10; box.style.left = `${right ? x + 56 : Math.max(10, x - 56 - w)}px`; box.style.top = `${Math.max(Math.min($('top').offsetHeight + 8, innerHeight - h - 6), Math.min(innerHeight - h - 74, y - h / 2))}px`; }
+  for (const id of ['acts', 'odds']) { const box = $(id); if (box.hidden || !S.g) continue; if (innerWidth <= 820) { box.style.left = box.style.top = ''; continue; } const c = id === 'odds' && S.target ? S.target.c : S.mode === 'launch' ? S.shotAt : S.dest ?? S.bond?.c; if (c === null || c === undefined) continue; const [x, y] = S.board.screen(c, 0.4), w = box.offsetWidth, h = box.offsetHeight, right = x + 56 + w < innerWidth - 10;
+    if (S.mode === 'picked') { const foot = S.board.screen(c, 0)[1] + 26; box.style.left = `${Math.max(10, Math.min(innerWidth - w - 10, x - w / 2))}px`; box.style.top = `${Math.min(innerHeight - h - 74, foot)}px`; continue; }      // 合流那个贴着脚下，别挡住旁边的格子
+    box.style.left = `${right ? x + 56 : Math.max(10, x - 56 - w)}px`; box.style.top = `${Math.max(Math.min($('top').offsetHeight + 8, innerHeight - h - 6), Math.min(innerHeight - h - 74, y - h / 2))}px`; }
 }
 export function menu() {
   const g = S.g, u = S.sel, c = S.dest, how = S.stops.get(c), list = [], t = terrain(g, c), host = g.grid[c]; S.mode = 'menu'; S.target = null; S.drops = [];
