@@ -220,7 +220,7 @@ export async function next() {
   if (human(p)) {
     const eye = S.eye; S.eye = null; if (eye && eye.hand === S.board.hand && eye.me === p.i) { const { yaw, pitch, dist, x, z } = eye; Object.assign(S.board.goal, { yaw, pitch, dist, x, z }); }   // 镜头跟着敌人跑了一圈，送回你刚才看的地方。中途自己拖过就不动
     if (S.me !== p.i) { const many = g.players.filter(human).length > 1; if (many && g.fog && !S.demo) await S.ui.curtain(p); S.me = p.i; S.known = S.knownBy[p.i]; card(null); S.board.point(null); settle(); }
-    if (S.g !== g || S.run !== run) return; clear(); refresh(); save(); const ready = powersReady(p); if (ready.length) { S.told = ready.join(); sound('ready'); } nag(true); return;
+    if (S.g !== g || S.run !== run) return; clear(); refresh(); save(); const ready = powersReady(p); if (ready.length) { S.told = ready.join(); sound('ready'); } nag(true); S.ui.check(); return;
   }
   S.eye ??= { ...S.board.goal, hand: S.board.hand, me: S.me }; S.mode = 'busy'; clear('busy'); refresh(); const alive = () => S.g === g && S.run === run;
   await new Promise(r => setTimeout(r, 60)); if (!alive()) return; const level = await muse(g, p.ai, alive); if (!alive()) return; const brain = think(g, level); let first = true;

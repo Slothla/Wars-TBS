@@ -16,6 +16,7 @@ import { begin } from '../rules/play.js';
 import { unfold } from '../rules/maps.js';
 import { LEVEL_NAME } from '../ai/brain.js';
 import { newTape, midTape, fits, toText } from '../rules/tape.js';
+import { check as lookNew, swap as takeNew } from './fresh.js';
 import { sound, audio, wake } from '../audio.js';
 
 // ── 弹窗 ──
@@ -25,10 +26,17 @@ export function sheet(title, body, { foot = null, wide = false, close = true, cl
 export function shut() { sound('back'); $('sheet').hidden = true; $('sheet').replaceChildren(); S.closer?.(); S.closer = null; }
 const seg = (list, now, pick, label) => el('div', { class: 'seg', role: 'group', 'aria-label': label }, list.map(([v, name]) => el('button', { 'aria-pressed': String(v === now), onclick: () => { sound('tap'); pick(v); } }, name)));
 
+// 发现网上有新版：标题页顶上摆个按钮，局里说一声，菜单里也有
+export function newer() {
+  if ($('app').dataset.screen === 'title') { if (!$('title').querySelector('.newer')) $('title').append(el('button', { class: 'btn newer', onclick: takeNew }, '有新版，点这里换上', el('small', {}, `${S.newer.name} 更新`))); }
+  else if (S.mode === 'idle') say('有新版了。点“菜单”里的“换上新版”，这局接着打', 6000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.g) lookNew(300, newer); });
+
 // ── 标题 ──
 export function title() {
   S.run++; $('sheet').hidden = true; $('end').hidden = true; $('app').dataset.screen = 'title'; clearUi(); const s = readSave();
-  $('title').replaceChildren(el('div', { class: 'poster' }, el('h1', {}, '沙盘战争'), el('p', {}, '同样的兵，不同的人。'), el('div', { class: 'keys' }, s ? el('button', { class: 'btn main', onclick: () => { wake(); resume(s); } }, '继续', el('small', {}, `${s.g.map.name}，第 ${s.g.day} 天`)) : null, el('button', { class: `btn${s ? '' : ' main'}`, onclick: () => { wake(); sound('pick'); setup(); } }, '开战'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); pedia(); } }, '图鉴'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); settings(); } }, '设置')), BUILD ? el('small', { class: 'ver' }, `${BUILD} 更新`) : null)); $('title').hidden = false;
+  $('title').replaceChildren(el('div', { class: 'poster' }, el('h1', {}, '沙盘战争'), el('p', {}, '同样的兵，不同的人。'), el('div', { class: 'keys' }, s ? el('button', { class: 'btn main', onclick: () => { wake(); resume(s); } }, '继续', el('small', {}, `${s.g.map.name}，第 ${s.g.day} 天`)) : null, el('button', { class: `btn${s ? '' : ' main'}`, onclick: () => { wake(); sound('pick'); setup(); } }, '开战'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); pedia(); } }, '图鉴'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); settings(); } }, '设置')), BUILD ? el('small', { class: 'ver' }, `${BUILD} 更新`) : null)); $('title').hidden = false; if (S.newer) newer(); lookNew(60, newer);
   demo();
 }
 const clearUi = () => { for (const id of ['acts', 'odds', 'card', 'duel', 'banner', 'cutin']) $(id).hidden = true; $('pops').replaceChildren(); delete $('app').dataset.fight; say(''); };
@@ -86,7 +94,7 @@ export function unit(id, u = null, back = null) {
 }
 export function menu() {
   sound('tap'); const g = S.g, row = (name, note, run, cls = '') => el('button', { class: 'btn row ' + cls, onclick: run }, name, note ? el('small', {}, note) : null);
-  sheet('菜单', el('div', { class: 'list' }, row('战况', '兵力、收入、据点对比', report), row('图鉴', '兵种、伤害表、地形、指挥官、操作', () => pedia()), row('设置', '动画、速度、声音、明暗', settings), S.tape ? el('button', { class: 'btn row', onclick: e => copyTape(e.currentTarget.lastChild, S.tape) }, '复制棋谱', el('small', {}, '从头到这里的每一步')) : null, row('回正视角', '快捷键 H', () => { S.board.home(); shut(); }), row('回标题', '自动存好，下次接着打', () => { shut(); title(); }), S.watch ? null : row('认输', '', () => sheet('真的认输？', el('p', {}, '这局就算输了，存档也会清掉。'), { foot: [el('button', { class: 'btn', onclick: menu }, '再想想'), el('button', { class: 'btn main', onclick: () => { $('sheet').hidden = true; if (S.g.turn === S.me && S.mode !== 'busy') order({ do: 'quit' }); else say('等轮到你再认输'); } }, '认输')] }))));
+  sheet('菜单', el('div', { class: 'list' }, S.newer ? row('换上新版', `${S.newer.name} 更新的，这局接着打`, takeNew) : null, row('战况', '兵力、收入、据点对比', report), row('图鉴', '兵种、伤害表、地形、指挥官、操作', () => pedia()), row('设置', '动画、速度、声音、明暗', settings), S.tape ? el('button', { class: 'btn row', onclick: e => copyTape(e.currentTarget.lastChild, S.tape) }, '复制棋谱', el('small', {}, '从头到这里的每一步')) : null, row('回正视角', '快捷键 H', () => { S.board.home(); shut(); }), row('回标题', '自动存好，下次接着打', () => { shut(); title(); }), S.watch ? null : row('认输', '', () => sheet('真的认输？', el('p', {}, '这局就算输了，存档也会清掉。'), { foot: [el('button', { class: 'btn', onclick: menu }, '再想想'), el('button', { class: 'btn main', onclick: () => { $('sheet').hidden = true; if (S.g.turn === S.me && S.mode !== 'busy') order({ do: 'quit' }); else say('等轮到你再认输'); } }, '认输')] }))));
 }
 function report() { const g = S.g, show = p => !g.fog || S.watch || p.team === team(); sheet(`${g.map.name}，第 ${g.day} 天`, el('div', { class: 'scroll' }, el('table', { class: 'rep' }, el('thead', {}, el('tr', {}, el('th', {}, ''), g.players.map(p => paintArmy(el('th', { class: p.out ? 'out' : '' }, ARMIES[p.i].name, el('small', {}, CO[p.cos[p.on].id].name)), p.i)))), el('tbody', {}, [['谁在打', p => levelOf(p) || (g.players.filter(q => !q.ai).length > 1 ? '玩家' : '你')], ['据点', p => holds(g, p.i), 1], ['每天收入', p => money(incomeOf(g, p.i)), 1], ['部队', p => g.units.filter(u => u.p === p.i).length, 1], ['兵力', p => money(armyValue(g, p.i)), 1], ['打掉', p => money(p.stat.kill)], ['损失', p => money(p.stat.lost)]].map(([name, get, secret]) => el('tr', {}, el('th', {}, name), g.players.map(p => el('td', { class: p.out ? 'out' : '' }, secret && !show(p) ? '？' : get(p))))))))); }
 export function settings() {
@@ -132,4 +140,4 @@ async function copyTape(label, tape) {
 }
 export const curtain = p => new Promise(done => { const n = paintArmy($('curtain'), p.i); n.replaceChildren(el('div', {}, el('b', {}, `轮到${ARMIES[p.i].name}`), el('p', {}, '把设备交给对方，好了再点。'), el('button', { class: 'btn main', onclick: () => { n.hidden = true; done(); } }, '我是' + ARMIES[p.i].name))); n.hidden = false; });
 
-S.ui = { officer, unit, make, menu, end, next: nextUnit, undo, finish, curtain, close: shut, cast, danger: () => { S.danger = !S.danger; sound('tap'); paint(S.paint); buttons(); } };
+S.ui = { check: () => lookNew(600, newer), officer, unit, make, menu, end, next: nextUnit, undo, finish, curtain, close: shut, cast, danger: () => { S.danger = !S.danger; sound('tap'); paint(S.paint); buttons(); } };

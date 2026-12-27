@@ -264,7 +264,7 @@ test('会用炮：对面有重坦，手里有钱，名将舍得造炮；炮不�
 });
 
 test('玩家打开的是打包好的一个文件：不再去拿 src/ 里的零碎，也没忘了重新打包', () => {
-  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8'); assert.ok(page.includes('WARS_WORKER') && page.includes('WARS_BUILD')); assert.ok(!/<script[^>]+src=|<link[^>]+stylesheet/.test(page));
+  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8'); assert.ok(page.includes('WARS_WORKER') && page.includes('WARS_BUILD')); const [stamp, when] = readFileSync(new URL('../version.txt', import.meta.url), 'utf8').trim().split('\n'); assert.ok(page.includes(`WARS_STAMP=${stamp};`) && page.includes(`WARS_BUILD="${when}"`), '老页面靠 version.txt 知道有新版，得跟 index.html 一起打包'); assert.ok(!/<script[^>]+src=|<link[^>]+stylesheet/.test(page));
   for (const m of MAPS) assert.ok(page.includes(m.say), m.name); for (const c of COS) assert.ok(page.includes(c.p2.say), c.name);
 });
 
