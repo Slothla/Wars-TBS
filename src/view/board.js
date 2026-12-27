@@ -257,7 +257,15 @@ export class Board {
   zoom(k, cx, cy) { this.hand++; const was = this.goal.dist, min = 5.2, max = this.whole(this.goal.yaw, this.goal.pitch).dist * 1.04; this.goal.dist = clamp(was * k, min, max); if (cx !== undefined) { const p = this.floorAt(cx, cy); if (p) { const t = 1 - this.goal.dist / was; this.goal.x += (p.x - this.goal.x) * t; this.goal.z += (p.z - this.goal.z) * t; } } this.leash(); }
   // 事情发生在画面外就把镜头挪过去
   follow(c, tight = 0.78) { if (this.goal.dist > this.base * 0.9 && Math.hypot(this.goal.x, this.goal.z) < 1.2) return false; const p = this.v.set(this.x(c), 0, this.z(c)).project(this.cam), W = this.canvas.clientWidth, H = this.canvas.clientHeight, fx = 1 - (this.pad.l + this.pad.r) / W, fy = 1 - (this.pad.t + this.pad.b) / H, ox = (this.pad.l - this.pad.r) / W, oy = (this.pad.b - this.pad.t) / H; if (Math.abs(p.x - ox) > fx * tight || Math.abs(p.y - oy) > fy * tight) { this.goal.x = this.x(c); this.goal.z = this.z(c); this.tidy(); return true; } return false; }
-  resize() { const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return; const { most, dots, shrink } = this.fine, q = Math.max(0.5, Math.min(devicePixelRatio || 1, most, Math.sqrt(dots / (w * h))) * shrink), f = Math.floor; if (Math.abs(q - this.gl.getPixelRatio()) > 0.004) this.gl.setPixelRatio(q); if (this.canvas.width !== f(w * q) || this.canvas.height !== f(h * q)) { const k = this.goal.dist / this.base; this.gl.setSize(w, h, false); if (this.ground) { this.fit(); this.goal.dist = this.now.dist = this.base * Math.min(1.06, k); } this.fx.resize(this.canvas.height, this.fov); } }
+  // 窗口多大、画多细，变了才重设画布，每帧都重设的话显卡白干，镜头也被一下下拽回去（真出过：窗口拉大一点点，滚轮就缩不小了）。
+  // 只是画质变了，镜头不动；窗口真变了，整张图还是整张图，贴近看的还是贴那么近
+  resize() {
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return; const { most, dots, shrink } = this.fine, q = Math.max(0.5, Math.min(devicePixelRatio || 1, most, Math.sqrt(dots / (w * h))) * shrink), now = this.gl.getPixelRatio(), moved = w !== this.wide || h !== this.tall;
+    if (!moved && Math.abs(q - now) < 0.004) return; this.wide = w; this.tall = h; if (Math.abs(q - now) >= 0.004) this.gl.setPixelRatio(q); this.gl.setSize(w, h, false); this.fx.resize(this.canvas.height, this.fov); if (!moved || !this.ground) return;
+    this.refit();
+  }
+  // 窗口变过以后重新量一遍，离得跟原来一样近
+  refit() { const k = this.near ?? 1; this.fit(); this.goal.dist = this.now.dist = Math.min(this.base * k, this.whole(this.goal.yaw, this.goal.pitch).dist * 1.04); this.leash(); }
 
   // ── 点到了哪 ──
   rayAt(cx, cy) { const r = this.canvas.getBoundingClientRect(); this.ray.setFromCamera(new T.Vector2((cx - r.left) / r.width * 2 - 1, 1 - (cy - r.top) / r.height * 2), this.cam); return this.ray.ray; }
@@ -287,5 +295,5 @@ export class Board {
     if (this.cursor.visible) { const s = still ? 1 : 1 + Math.sin(this.time * 5) * 0.035; this.cursor.scale.set(s, 1, s); }
     if (!still && this.g && (this.flagT = (this.flagT ?? 0) + dt) > 0.05) { this.flagT = 0; for (const [key, m] of this.bases) if (key.endsWith('/flag')) { m.userData.list.forEach((c, i) => m.setMatrixAt(i, this.m4.makeRotationY(0.9 + Math.sin(this.time * 2.6 + c) * 0.16).setPosition(this.x(c) - 0.355, 0.8, this.z(c) - 0.36))); m.instanceMatrix.needsUpdate = true; } }
   }
-  render() { this.resize(); this.aim(); { const one = 2 * Math.tan(this.fov * Math.PI / 360) / (this.canvas.clientHeight || 1); RIM.value = clamp(0.03 / (one * this.now.dist), 0.5, 1.4) * one; } this.scene.fog.near = this.now.dist + 22; this.scene.fog.far = this.now.dist + 85; if (this.dirty) { this.gl.shadowMap.needsUpdate = true; this.dirty = false; } this.gl.setScissorTest(false); this.gl.render(this.scene, this.cam); }
+  render() { this.resize(); this.near = this.goal.dist / this.base; this.aim(); { const one = 2 * Math.tan(this.fov * Math.PI / 360) / (this.canvas.clientHeight || 1); RIM.value = clamp(0.03 / (one * this.now.dist), 0.5, 1.4) * one; } this.scene.fog.near = this.now.dist + 22; this.scene.fog.far = this.now.dist + 85; if (this.dirty) { this.gl.shadowMap.needsUpdate = true; this.dirty = false; } this.gl.setScissorTest(false); this.gl.render(this.scene, this.cam); }
 }
