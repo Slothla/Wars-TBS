@@ -39,7 +39,7 @@ const halo = (u, c) => (u.k.range && u.k.indirect ? S.g.geo.ring(c, u.k.range[0]
 function peek(u) { S.mode = 'peek'; sound('tap'); const r = reach(S.g, u), mv = new Set(r.list), own = u.p === S.me; paint({ move: r.list, reach: u.k.indirect ? [] : threat([u]).filter(x => !mv.has(x)), fire: halo(u, u.c) }); buttons(); card(u.c); if (own) say('动过了，这是它下回合的范围', 1800); }
 
 // ── 收起 ──
-export function clear(mode = 'idle') { S.mode = mode; S.sel = S.r = S.path = S.dest = S.target = null; S.drops = []; S.board.hot = null; S.board.ghost(null); S.board.path(null); $('acts').hidden = true; $('odds').hidden = true; paint(); buttons(); }
+export function clear(mode = 'idle') { S.mode = mode; S.sel = S.r = S.path = S.dest = S.target = S.bond = null; S.drops = []; S.board.hot = null; S.board.ghost(null); S.board.path(null); $('acts').hidden = true; $('odds').hidden = true; paint(); buttons(); }
 export function back() {
   sound('back');
   if (S.mode === 'target' || S.mode === 'drop' || S.mode === 'launch') { $('odds').hidden = true; return menu(); }
@@ -54,28 +54,44 @@ export function pick(u, quiet) {
   S.shots = new Map(); const roll = canRoll(g, u);
   if (u.k.range) for (const e of enemies()) if (canHit(u, e)) { const from = [...S.stops].filter(([c, how]) => how === 'stop' && (roll || c === u.c) && inRange(g, u, c, e.c)).map(([c]) => c); if (from.length) S.shots.set(e, from); }
   const edge = new Set(); if (u.k.range) for (const [c, how] of S.stops) if (how === 'stop' && (roll || c === u.c)) g.geo.ring(c, u.k.range[0], farthest(g, u)).forEach(x => edge.add(x)); for (const c of r.list) edge.delete(c);
-  paint({ move: r.list, reach: u.k.indirect && !roll ? [] : [...edge], hit: [...S.shots.keys()].map(e => e.c), fire: halo(u, u.c) }); card(u.c); buttons();
+  paint(S.range = { move: r.list, reach: u.k.indirect && !roll ? [] : [...edge], hit: [...S.shots.keys()].map(e => e.c), fire: halo(u, u.c) }); card(u.c); buttons();
 }
-// 鼠标划到哪，箭头跟到哪。沿着旧路接着走就保留你画的路，不然走最近的
+// 点谁就是选谁：手里拿着一队，再点自己另一队还能动的，永远是换成它，不会顺手合流。真想合流，底下那排按钮最前面会多出一个
+function swap(u) {
+  const a = S.sel, join = S.stops?.get(u.c) === 'join'; pick(u); if (!join) return;
+  S.bond = { name: `刚才那队${a.k.short}合进来`, note: `变成 ${Math.min(10, ten(a.hp) + ten(u.hp))} 耐久`, run: () => { pick(a, true); S.dest = u.c; S.path = pathTo(S.r, u.c); send({ then: 'join' }); } }; buttons();
+}
+// 鼠标划到哪、手指画到哪，箭头跟到哪。手快会跳格，所以从画好的路上找最靠后的、还走得到 c 的那一格接着走，前面画的都留着；实在接不上才走最近的
 export function trail(c) {
-  if (S.mode !== 'picked' || !S.r || S.r.cost[c] < 0) return; const p = S.path, u = S.sel, at = p.indexOf(c), cost = l => l.slice(1).reduce((n, x) => n + stepCost(u.k.walk, S.g.t[x]), 0);
-  if (at >= 0) p.length = at + 1; else if (S.g.geo.nb[p[p.length - 1]].includes(c) && cost([...p, c]) <= Math.min(moveOf(S.g, u), u.fuel)) p.push(c); else S.path = pathTo(S.r, c);
+  if (S.mode !== 'picked' || !S.r || S.r.cost[c] < 0) return; const g = S.g, p = S.path, u = S.sel, at = p.indexOf(c), most = Math.min(moveOf(g, u), u.fuel), cost = l => l.slice(1).reduce((n, x) => n + stepCost(u.k.walk, g.t[x]), 0);
+  if (at >= 0) p.length = at + 1; else for (let i = p.length - 1; i >= 0; i--) {
+    const head = p.slice(0, i + 1), left = most - cost(head), r = i ? reach(g, { ...u, c: p[i], fuel: left }, left) : S.r; if (left < 0 || r.cost[c] < 0) continue;
+    const line = []; for (const x of [...head, ...pathTo(r, c).slice(1)]) { const k = line.indexOf(x); if (k < 0) line.push(x); else line.length = k + 1; } S.path = line; break;      // 绕回来踩到自己画过的，中间那圈剪掉
+  }
   S.board.path(S.path, S.board.get(u.id)?.boat); if (u.k.indirect && u.k.range) paint({ ...S.paint, fire: halo(u, S.path[S.path.length - 1]) });   // 鼠标划到哪，圈就跟到哪
 }
+// 手指从选中的部队（或者菜单里那个落点）按住拖出去，就是画路。松手的地方当成点了一下；拖到同类身上是要合流，拖到车上是要上车
+export const grip = c => ['picked', 'menu', 'target'].includes(S.mode) && !!S.sel && (c === S.sel.c || (c === S.dest && S.stops.get(c) === 'stop'));
+export function draw(c, from) { if (from !== undefined) { S.mode = 'picked'; $('acts').hidden = $('odds').hidden = true; S.board.ghost(null); S.dest = null; if (from === S.sel.c) S.path = [from]; paint(S.range); buttons(); } if (S.stops.has(c) || S.r.cost[c] >= 0) { S.board.point(c); trail(c); } }
+export function land(c) { const u = S.g.grid[c], end = S.path[S.path.length - 1]; if (u && S.shots.has(u)) return tap(c); const to = S.stops.has(c) ? c : end; if (to === S.sel.c || !S.stops.has(to)) return; S.dest = to; if (end !== to) S.path = pathTo(S.r, to); sound('tap'); card(to); menu(); }
 const useful = (u, e, cells) => { const g = S.g; let best = null; for (const c of cells) { const f = forecast(g, u, e, c), v = (f.hit[0] + f.hit[1]) / 2 * e.k.cost - (f.back ? (f.back[0] + f.back[1]) / 2 * u.k.cost : 0) + starsAt(g, u, c) * u.k.cost * 3 - S.r.cost[c] * 40 + (S.path?.[S.path.length - 1] === c ? 1e5 : 0); if (!best || v > best[0]) best = [v, c]; } return best[1]; };
 
 export function tap(c) {
-  const g = S.g; if (!g || S.demo || c < 0) return; hurry(); if (!myTurn() || S.mode === 'busy') { card(c); S.board.point(c); return; }
+  const g = S.g; if (!g || S.demo || c < 0) return; hurry(); if (!myTurn() || S.mode === 'busy') { card(c); S.board.point(c); S.queue = myTurn() ? c : null; return; }
   S.sure = false; S.board.point(c); const u = g.grid[c] && seen(g.grid[c]) ? g.grid[c] : null;
+  if (['picked', 'menu', 'target'].includes(S.mode) && u && u !== S.sel && u.p === S.me && !u.done && S.stops.get(c) !== 'load') return swap(u);
   if (S.mode === 'picked') {
     if (u && S.shots.has(u)) { S.dest = useful(S.sel, u, S.shots.get(u)); if (S.path[S.path.length - 1] !== S.dest) S.path = pathTo(S.r, S.dest); return aimAt([u], u); }
     if (S.stops.has(c)) { S.dest = c; if (S.path[S.path.length - 1] !== c) S.path = pathTo(S.r, c); return menu(); }
-    if (u && u.p === S.me && !u.done) return pick(u);
     if (u) { clear(); return peek(u); }
     sound('back'); clear(); return card(c);
   }
-  if (S.mode === 'menu') { if (c === S.dest) { const only = S.acts.filter(a => a.id !== 'back'); if (only.length === 1) only[0].run(); return; } if (S.stops?.has(c) || (u && S.shots?.has(u))) { S.mode = 'picked'; S.board.ghost(null); $('acts').hidden = true; return tap(c); } return back(); }
-  if (S.mode === 'target') { const e = S.targets.find(x => x.c === c); if (e) return e === S.target ? fire() : aimAt(S.targets, e); if (S.stops.has(c)) { S.mode = 'picked'; $('odds').hidden = true; S.board.ghost(null); return tap(c); } return back(); }
+  if (S.mode === 'menu') { if (c === S.dest) return again()?.run(); if (S.stops?.has(c) || (u && S.shots?.has(u))) { S.mode = 'picked'; S.board.ghost(null); $('acts').hidden = true; return tap(c); } return back(); }
+  if (S.mode === 'target') {
+    const e = S.targets.find(x => x.c === c); if (e) return e === S.target ? fire() : aimAt(S.targets, e);
+    if (S.target && S.shots.get(S.target)?.includes(c)) { S.dest = c; S.path = pathTo(S.r, c); return aimAt(inReach(c), S.target); }      // 换个地方站，还打它
+    if (S.stops.has(c) || (u && S.shots.has(u))) { S.mode = 'picked'; $('odds').hidden = true; S.board.ghost(null); return tap(c); } return back();
+  }
   if (S.mode === 'drop') { if (S.spots.includes(c)) return putDown(c); return back(); }
   if (S.mode === 'launch') { if (S.shotAt === c) return send({ then: 'launch', at: c }); S.shotAt = c; paint({ hit: g.geo.ring(c, 0, SILO.range) }); return offer([{ id: 'ok', name: '炸这里', main: true, run: () => send({ then: 'launch', at: c }) }, { id: 'back', name: '取消', run: back }]); }
   // idle / peek
@@ -88,8 +104,13 @@ export function tap(c) {
 }
 
 // ── 动作菜单 ──
+const inReach = c => [...S.shots].filter(([, from]) => from.includes(c)).map(([e]) => e);
+// 在落点上再点一下，等于按了哪个按钮：只有一件事可做就做它，能占领又没得打就占领。合流一定要按按钮
+function again() { const list = S.acts.filter(a => a.id !== 'back' && a.id !== 'pick'), has = id => list.find(a => a.id === id); return has('join') || has('hit') ? null : has('load') ?? has('grab') ?? (list.length === 1 ? list[0] : null); }
+// 手机上三个一排，头一排在最下面：左边是最想做的，待命永远在右下角，不会今天在这明天在那
+const slots = list => { if (innerWidth > 820) return list; const wait = list.find(a => a.id === 'wait'), back = list.find(a => a.id === 'back'), rest = list.filter(a => a !== wait && a !== back); return (!wait ? [...rest, back] : rest.length < 2 ? [...rest, back, wait] : [rest[0], rest[1], wait, ...rest.slice(2), back]).filter(Boolean); };
 function offer(list) {
-  S.acts = list; const box = $('acts'); box.replaceChildren(...list.map(a => el('button', { class: `btn act${a.main ? ' main' : ''}`, onclick: () => { sound('tap'); a.run(); } }, a.name, a.note ? el('small', {}, a.note) : null))); box.hidden = false; place();
+  S.acts = list = slots(list); const box = $('acts'); box.replaceChildren(...list.map(a => el('button', { class: `btn act${a.main ? ' main' : ''}`, onclick: () => { sound('tap'); a.run(); } }, a.name, a.note ? el('small', {}, a.note) : null))); box.hidden = false; place();
   if (matchMedia('(pointer:fine)').matches) box.querySelector('button')?.focus({ preventScroll: true });
 }
 // 电脑上菜单贴着部队，手机上固定在下面
@@ -99,19 +120,19 @@ export function place() {
 export function menu() {
   const g = S.g, u = S.sel, c = S.dest, how = S.stops.get(c), list = [], t = terrain(g, c), host = g.grid[c]; S.mode = 'menu'; S.target = null; S.drops = [];
   S.board.path(S.path, S.board.get(u.id)?.boat); if (c !== u.c) { const p = S.path, a = p[p.length - 2], b = p[p.length - 1]; S.board.aimYaw = Math.atan2(S.board.x(b) - S.board.x(a), S.board.z(b) - S.board.z(a)); S.board.ghost(u, c); } else S.board.ghost(null);
-  if (how === 'load') list.push({ id: 'load', name: `坐上${host.k.name}`, main: true, run: () => send({ then: 'load' }) });
+  if (how === 'load') list.push({ id: 'load', name: `坐上${host.k.name}`, main: true, run: () => send({ then: 'load' }) }, ...(host.done ? [] : [{ id: 'pick', name: `改选${host.k.short}`, run: () => pick(host) }]));
   else if (how === 'join') list.push({ id: 'join', name: '合流', note: `变成 ${Math.min(10, ten(u.hp) + ten(host.hp))} 耐久`, main: true, run: () => send({ then: 'join' }) });
   else {
-    const foe = [...S.shots].filter(([, from]) => from.includes(c)).map(([e]) => e), own = g.own[c];
+    const foe = inReach(c), own = g.own[c];
+    if (u.k.foot && t.hold && (own < 0 || foes(g, own, S.me))) { const n = coOf(g.players[S.me]).grab?.(u.k, g.players[S.me].pow) ?? ten(u.hp), have = c === u.c ? g.cap[c] : 0; list.push({ id: 'grab', name: '占领', note: have + n >= CAPTURE ? '这回合就能拿下' : `到 ${have + n} / ${CAPTURE}`, main: true, run: () => send({ then: 'grab' }) }); }
     if (foe.length) list.push({ id: 'hit', name: '攻击', main: true, run: () => aimAt(foe, foe.length === 1 ? foe[0] : null) });
-    if (u.k.foot && t.hold && (own < 0 || foes(g, own, S.me))) { const n = coOf(g.players[S.me]).grab?.(u.k, g.players[S.me].pow) ?? ten(u.hp), have = c === u.c ? g.cap[c] : 0; list.push({ id: 'grab', name: '占领', note: have + n >= CAPTURE ? '这回合就能拿下' : `到 ${have + n} / ${CAPTURE}`, main: !foe.length, run: () => send({ then: 'grab' }) }); }
     if (u.k.foot && g.t[c] === T.silo) list.push({ id: 'launch', name: '发射导弹', run: () => { S.mode = 'launch'; S.shotAt = null; $('acts').hidden = true; paint(); say('点一个地方，炸半径两格，自己人也会挨炸', 4000); } });
     if (u.k.supply) { const near = g.geo.nb[c].filter(n => g.grid[n] && g.grid[n].p === S.me && g.grid[n] !== u); if (near.length) list.push({ id: 'feed', name: '补给', note: `身边 ${near.length} 队`, run: () => send({ then: 'feed' }) }); }
     u.load?.forEach((x, i) => { if (dropSpots(g, u, c, x).length) list.push({ id: 'drop' + i, name: `放下${x.k.name}`, main: !list.length, run: () => dropping(i) }); });
     if (u.k.hide) list.push({ id: 'hide', name: u.hide ? u.k.hide.off : u.k.hide.on, note: u.hide ? '' : `每天耗油 ${u.k.hide.burn}`, run: () => send({ then: u.hide ? 'show' : 'hide' }) });
     list.push({ id: 'wait', name: '待命', note: halo(u, c).length && c !== u.c && !canRoll(g, u) ? '红圈下回合才能打' : '', main: !list.length, run: () => send({}) });
   }
-  list.push({ id: 'back', name: '取消', run: back }); paint({ move: S.r.list, hit: [...S.shots].filter(([, from]) => from.includes(c)).map(([e]) => e.c), fire: halo(u, c) }); offer(list); buttons();
+  list.push({ id: 'back', name: '取消', run: back }); paint({ move: S.r.list, hit: inReach(c).map(e => e.c), fire: halo(u, c) }); offer(list); buttons();
 }
 function dropping(i) { S.mode = 'drop'; S.cargo = i; const g = S.g, used = S.drops.map(d => d[1]); S.spots = dropSpots(g, S.sel, S.dest, S.sel.load[i]).filter(c => !used.includes(c)); $('acts').hidden = true; paint({ gold: S.spots, ok: used }); say(`点一格，把${S.sel.load[i].k.name}放下去`, 3000); }
 function putDown(c) {
@@ -122,7 +143,7 @@ function putDown(c) {
 // ── 选目标、看预测 ──
 function aimAt(list, e) {
   const g = S.g, u = S.sel; S.mode = 'target'; S.targets = list; S.target = e; $('acts').hidden = true; if (S.dest !== u.c) { const p = S.path; S.board.aimYaw = e ? Math.atan2(S.board.x(e.c) - S.board.x(S.dest), S.board.z(e.c) - S.board.z(S.dest)) : S.board.aimYaw; S.board.path(p, S.board.get(u.id)?.boat); S.board.ghost(u, S.dest); } else { S.board.ghost(null); S.board.path(null); }
-  paint({ hit: list.filter(x => x !== e).map(x => x.c), gold: e ? [e.c] : [] }); buttons(); if (!e) { $('odds').hidden = true; say('点一个红格子选目标', 2500); return; } sound('tap'); S.board.point(e.c); card(e.c); odds(e);
+  const spare = e ? (S.shots.get(e) ?? []).filter(c => c !== S.dest) : []; paint({ move: spare, hit: list.filter(x => x !== e).map(x => x.c), gold: e ? [e.c] : [] }); buttons(); if (spare.length && (aimAt.told = (aimAt.told ?? 0) + 1) <= 2) say('蓝格子也打得着它，点一下就换到那儿站', 2600); if (!e) { $('odds').hidden = true; say('点一个红格子选目标', 2500); return; } sound('tap'); S.board.point(e.c); card(e.c); odds(e);
 }
 const span = ([a, b]) => (a === b ? `${a}` : `${a}~${b}`);
 function odds(e) {
@@ -157,9 +178,10 @@ export function undo() {
 // ── 下命令 ──
 async function send(more) { const u = S.sel, path = S.path; await order({ do: 'go', u: u.id, path, ...more }); }
 export async function order(cmd) {
-  const g = S.g, old = cmd.do === 'end' ? null : { g: clone(g), n: S.tape?.cmds.length ?? 0, u: cmd.u }; clear('busy'); say(''); S.board.point(null); let ev; try { ev = play(g, cmd); } catch (e) { sound('no'); say(e.message); settle(); clear(); return; }
+  const g = S.g, old = cmd.do === 'end' ? null : { g: clone(g), n: S.tape?.cmds.length ?? 0, u: cmd.u }; S.queue = null; clear('busy'); say(''); S.board.point(null); let ev; try { ev = play(g, cmd); } catch (e) { sound('no'); say(e.message); settle(); clear(); return; }
   if (old && !g.over && old.g.rng === g.rng && !spied(old.g, g)) S.past.push(old); else S.past = [];
   save(); await show(ev); if (S.g !== g) return; if (g.over) return S.ui.finish(); if (cmd.do === 'end' || g.players[g.turn].out || g.turn !== S.me) return next(); clear(); nag(); const p = g.players[g.turn], r = powersReady(p); if (r.length && r.join() !== S.told) { S.told = r.join(); sound('ready'); } plates();
+  const q = S.queue, u = q !== null && q !== undefined ? g.grid[q] : null; S.queue = null; if (u && u.p === S.me && !u.done && S.mode === 'idle') tap(q);      // 手快：上一队还在走，已经点了下一队
 }
 export function end(swap) {
   if (!myTurn() || S.mode === 'busy') return; if (S.sel) clear(); const g = S.g, left = g.units.filter(u => u.p === S.me && !u.done).length;

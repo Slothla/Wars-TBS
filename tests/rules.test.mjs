@@ -11,7 +11,7 @@ import { MAPS } from '../src/data/maps.js';
 import { TERRAIN, T } from '../src/data/terrain.js';
 import { LEVELS, LEVEL_NAME, think } from '../src/ai/brain.js';
 import { decide, table } from '../src/ai/ahead.js';
-import { newTape, jot, replay, toText, fromText } from '../src/rules/tape.js';
+import { newTape, midTape, jot, replay, toText, fromText } from '../src/rules/tape.js';
 
 const FIELD = { id: 't', name: '试验场', seats: 2, rows: [
   'HF......~~~~',
@@ -235,6 +235,6 @@ test('棋谱：一边下一边记，压成一串字再读回来，照着走一�
   for (const [map, fog, duo] of [[MAPS[0], false, false], [MAPS.find(m => m.id === 'isles'), true, true], [MAPS.find(m => m.fold === 'quad'), false, false]]) {
     const setup = { map: map.id, fog, funds: 10000, gift: fog, seed: 77, seats: Array.from({ length: map.fold === 'quad' ? 4 : 2 }, (_, i) => ({ cos: duo ? [['liv', 'mil'], ['heron', 'tag']][i] : [['reynard', 'bjorn', 'tide', 'dash'][i]], ai: 'normal' })) }, tape = newTape(setup), g = newGame({ ...setup, map }); begin(g);
     for (let i = 0; i < 24 && !g.over; i++) for (const c of think(g, 'normal')) { tape.cmds.push(jot(g, c)); play(g, c); if (g.over) break; }
-    const text = await toText(tape), back = await fromText(`棋谱在这：\n${text}\n`); assert.deepEqual(back, JSON.parse(JSON.stringify(tape))); assert.equal(JSON.stringify(dump(replay(back)).units), JSON.stringify(dump(g).units)); assert.equal(replay(back).rng, g.rng); assert.ok(text.length < tape.cmds.length * 14, `${map.id} ${tape.cmds.length} 步 ${text.length} 个字`);
+    const text = await toText(tape), back = await fromText(`棋谱在这：\n${text}\n`); assert.deepEqual(back, JSON.parse(JSON.stringify(tape))); assert.equal(JSON.stringify(dump(replay(back)).units), JSON.stringify(dump(g).units)); assert.equal(replay(back).rng, g.rng); if (!g.over) { const mid = midTape(g), was = JSON.stringify(dump(g)); for (let i = 0; i < 8 && !g.over; i++) for (const c of think(g, 'normal')) { mid.cmds.push(jot(g, c)); play(g, c); if (g.over) break; } const two = await fromText(await toText(mid)); assert.equal(JSON.stringify(mid.from), was, '半路记的开头被后面改了'); const face = x => JSON.stringify({ ...dump(x), players: x.players.map(p => ({ ...p, mem: null })) }); assert.equal(face(replay(two)), face(g), '从半路记起的走不回来'); } assert.ok(text.length < tape.cmds.length * 14, `${map.id} ${tape.cmds.length} 步 ${text.length} 个字`);
   }
 });

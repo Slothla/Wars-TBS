@@ -20,9 +20,10 @@ import { BASE, think, share } from './brain.js';
 
 const DAYS = 5, EVEN = 22000;                                    // 往后打几天；没打完的按家底折成赢面，差两万二折成七成三，这是数了三百多局名将互打得来的
 // 一轮一轮淘汰：walks 挑走法，buys 挑买法，[这轮打完留几种, 每种打几遍]；loose 是另外随手抖几种打法。
-// 大平原、四方那种大图，打一遍要十几倍的时间，就少打几遍，不然一回合要想上一分钟
-const FULL = { loose: 12, walks: [[6, 2], [3, 4], [2, 6], [1, 8]], buys: [[4, 2], [2, 4], [1, 6]] }, LIGHT = { loose: 4, walks: [[4, 1], [2, 1], [1, 2]], buys: [[3, 1], [1, 2]] };
-const effort = g => (g.geo.n * g.units.length * g.players.length > 24000 ? LIGHT : FULL);
+// 大图打一遍要好几倍的时间，得少打几遍，但别省过头：大平原上每种只打一两遍的那版，拿一局真人棋谱考，比打够遍数的差十几个点
+const FULL = { loose: 12, walks: [[6, 2], [3, 4], [2, 6], [1, 8]], buys: [[4, 2], [2, 4], [1, 6]] };
+const BIG = { loose: 8, walks: [[6, 2], [3, 3], [1, 4]], buys: [[4, 1], [2, 3], [1, 3]] }, FOUR = { loose: 6, walks: [[4, 2], [2, 2], [1, 2]], buys: [[3, 1], [1, 2]] };
+const effort = g => (g.players.length > 2 ? FOUR : g.geo.n * g.units.length > 12000 ? BIG : FULL);
 
 // 几种打法，都是在名将的脾气上改一两样：照常、胆大、不要命、缩着、护着贵家伙、抢地盘、盯着打死、去堵门
 const STYLES = [{}, { fear: 0.6 }, { fear: 0.25 }, { fear: 2.2 }, { cage: 0.5 }, { greed: 1.4 }, { kill: 0.6, focus: 0.8 }, { door: 9000 }];
@@ -92,17 +93,20 @@ export function* plan(g) {
     const how = yield { base, jobs: list.map(style => ({ style, look: true })) }, seen = new Set();
     return list.filter((_, i) => how[i] !== null && !seen.has(how[i]) && seen.add(how[i])).map(style => ({ style, sum: 0, n: 0 }));
   };
-  const race = function* (arms, rounds, k) {
+  // 一轮一轮淘汰。每种打法都用第 1、2、3……副骰子，大家一样才好比；打过的记着，挑买法的时候“照旧”那种就不用重打
+  const done = new Map();
+  const race = function* (arms, rounds, edge = 0) {
+    const all = arms, mean = a => a.sum / a.n; let k = 0;
     for (const [keep, times] of rounds) {
-      if (arms.length < 2) break;
-      const got = yield { base, jobs: Array.from({ length: times }, (_, j) => arms.map(a => ({ style: a.style, k: k + j }))).flat() }; k += times;      // 同一轮大家用同一副骰子，比起来才公平
-      got.forEach((v, i) => { const a = arms[i % arms.length]; a.sum += v; a.n++; });
-      arms = arms.sort((x, y) => y.sum / y.n - x.sum / x.n).slice(0, keep);
+      if (arms.length < 2) break; const live = edge && !arms.includes(all[0]) ? [...arms, all[0]] : arms, jobs = [], put = [];
+      for (let t = 1; t <= times; t++) for (const a of live) { const key = `${a.key ??= JSON.stringify(a.style)}/${k + t}`; if (done.has(key)) { a.sum += done.get(key); a.n++; } else { jobs.push({ style: a.style, k: k + t }); put.push([a, key]); } }
+      k += times; const got = jobs.length ? yield { base, jobs } : []; got.forEach((v, n) => { const [a, key] = put[n]; a.sum += v; a.n++; done.set(key, v); });
+      arms = [...live].sort((x, y) => mean(y) - mean(x)).slice(0, keep);
     }
-    return arms[0];
+    return edge && arms[0] !== all[0] && all[0].n && mean(arms[0]) < mean(all[0]) + edge ? all[0] : arms[0];      // 照旧是练出来的，别的要明显更好才换
   };
-  const way = yield* race(yield* fresh(styles(g, loose)), walks, 1); if (!way) return {};
-  return (yield* race(yield* fresh(goods(g).map(buy => (buy ? { ...way.style, buy } : way.style))), buys, 101))?.style ?? way.style;
+  const way = yield* race(yield* fresh(styles(g, loose)), walks); if (!way) return {};
+  return (yield* race(yield* fresh(goods(g).map(buy => (buy ? { ...way.style, buy } : way.style))), buys, 0.02))?.style ?? way.style;
 }
 // 就地干完，命令行和测试用
 export const work = (base, one) => { const it = job(base, one); let r; do r = it.next(); while (!r.done); return r.value; };

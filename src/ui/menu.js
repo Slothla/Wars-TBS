@@ -15,7 +15,7 @@ import { newGame, load, menuAt, priceOf, priceOf as cost, stars, starsNeeded, po
 import { begin } from '../rules/play.js';
 import { unfold } from '../rules/maps.js';
 import { LEVEL_NAME } from '../ai/brain.js';
-import { RULES, newTape, toText } from '../rules/tape.js';
+import { RULES, newTape, midTape, toText } from '../rules/tape.js';
 import { sound, audio, wake } from '../audio.js';
 
 // ── 弹窗 ──
@@ -35,8 +35,8 @@ const clearUi = () => { for (const id of ['acts', 'odds', 'card', 'duel', 'banne
 function demo() { S.demo = true; S.tape = null; S.watch = true; S.me = 0; S.fast = false; const g = load(structuredClone(DEMO)); g.players.forEach(p => { p.ai = 'normal'; }); enter(g); S.board.now.yaw = S.board.goal.yaw += 0.5; next(); }
 function enter(g) { S.g = g; S.eye = null; S.low = new Map(); S.knownBy = g.players.map(() => [...g.own]); S.known = S.knownBy[S.me]; S.board.skip = false; S.duel.on = false; S.board.mine = S.demo || S.watch ? -1 : g.own.findIndex((o, c) => o === S.me && TERRAIN[g.t[c]].id === 'hq'); S.board.setGame(g); learn(); refresh(); pads(); S.board.fit(); S.board.home(true); settle(); refresh(); S.at = null; card(null); S.danger = false; clear(); if (S.demo) { S.board.goal.pitch = 0.74; S.board.goal.dist = S.board.base * 0.86; S.board.now = { ...S.board.goal }; } }
 function open(g, me) { S.demo = false; $('title').hidden = true; $('end').hidden = true; $('sheet').hidden = true; $('app').dataset.screen = 'play'; S.me = me; S.watch = !g.players.some(p => !p.ai); enter(g); if (S.board.mine >= 0 && (innerWidth <= 820 || innerHeight <= 520 || matchMedia('(pointer: coarse)').matches)) S.board.close(S.board.mine); }
-// 打到一半规则改了的局照样能接着打，但那份棋谱前后对不上，就不留了
-export function resume(s = readSave()) { if (!s) return title(); S.run++; S.tape = (s.tape?.v ?? 1) === RULES ? s.tape : null; open(s.g, s.me); say('接着上次打'); if (S.g.over) return finish(); next(); }
+// 打到一半规则改了的局照样能接着打。棋谱前半段对不上了，就从眼下接着记，不能让人打完了没得拷
+export function resume(s = readSave()) { if (!s) return title(); S.run++; S.tape = (s.tape?.v ?? 1) === RULES && s.tape ? s.tape : midTape(s.g); open(s.g, s.me); say('接着上次打'); if (S.g.over) return finish(); next(); }
 async function start(conf) {
   S.run++; keep(conf); const map = MAPS.find(m => m.id === conf.map), deal = { seats: conf.seats.slice(0, map.fold === 'quad' ? 4 : 2).map(s => ({ cos: conf.duo ? s.cos.slice(0, 2) : [s.cos[0]], ai: s.by === 'me' ? null : s.by })), fog: conf.fog, funds: conf.funds, gift: conf.gift ?? true, seed: (Math.random() * 4294967296) >>> 0 }, g = newGame({ map, ...deal });
   S.tape = { ...newTape({ map: map.id, ...deal }), at: new Date().toISOString().slice(0, 16) };
@@ -99,7 +99,8 @@ const HELP = [
   ['跟高战不一样的', ['每天开始自动攒半颗星，第一次开招能早两三天。', '先动手的占便宜，所以后手开局多送兵。不想送，开战页能关。']],
   ['火纹玩家要注意', ['部队没有名字也不会升级，死了再造，别心疼。', '耐久越低打得越轻，先手开火特别占便宜。', '兵种全阵营一样，差别只在指挥官。']],
   ['电脑操作', ['左键点选，拖空地转视角，右键拖平移，滚轮缩放，右键点一下取消。', '方向键移光标，回车确认，Esc 取消，N 下一队，Z 撤回，V 威胁范围，E 结束回合，Q、R 转视角，H 回正。']],
-  ['手机操作', ['单指拖平移，双指捏缩放、拧转向、一起上下推调俯仰。']],
+  ['手机操作', ['单指拖平移，双指捏缩放、拧转向、一起上下推调俯仰。', '想自己定走哪条路：从选中的部队身上按住，一路划过去再松手。']],
+  ['手快的人看这里', ['点自己的哪一队，就是选哪一队，不会顺手合流。要合流，按底下多出来的那个按钮，或者按住它拖到同类身上。', '在落点上再点一下，等于做那件最该做的事：楼上是占领，空地是待命。', '点敌人会自动挑一格站，蓝格子也打得着它，点哪格换哪格。', '走错、占错、合错都能撤回，开过火的不行。']],
 ];
 export function pedia(tab = 'unit') {
   const tabs = [['unit', '兵种'], ['hit', '伤害表'], ['land', '地形'], ['co', '指挥官'], ['help', '上手']], bodies = {

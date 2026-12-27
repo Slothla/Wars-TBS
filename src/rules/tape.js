@@ -1,7 +1,7 @@
 // 棋谱：开局条件加上从头到尾的每一步。规则里没有别的随机，照着再走一遍，局面一模一样。
 // 用来把真人的局交给写 AI 的人看：机器人互打照不出来的毛病，得看人是怎么赢的。node tools/replay.mjs 能读。
 import { MAPS } from '../data/maps.js';
-import { newGame } from './game.js';
+import { newGame, dump, load } from './game.js';
 import { begin, play } from './play.js';
 import { reach, pathTo } from './move.js';
 
@@ -9,6 +9,10 @@ import { reach, pathTo } from './move.js';
 export const RULES = 2;
 const MARK = 'WARS1:';
 export const newTape = ({ map, seats, fog, funds, gift, seed }) => ({ v: RULES, map, seats, fog, funds, gift, seed, at: null, cmds: [] });
+// 从半路记起：存档是旧规则下打了一半的，前半段照新规则走不出来，就从眼下这个局面接着记，from 是当时的局面
+export const midTape = g => ({ v: RULES, map: g.map.id, seats: g.players.map(p => ({ cos: p.cos.map(c => c.id), ai: p.ai })), fog: g.fog, from: structuredClone(dump(g)), at: null, cmds: [] });      // 得整个抄一份，局面往下走还会变
+// 棋谱开头那个局面
+export function opening(tape) { if (tape.from) return load(tape.from); const g = newGame({ ...tape, map: MAPS.find(m => m.id === tape.map) }); begin(g); return g; }
 // 下命令之前记一笔。走的就是最省的那条路的话，只写终点，省地方
 export function jot(g, cmd) {
   if (cmd.do !== 'go') return cmd.do === 'end' ? ['e', cmd.swap ? 1 : 0] : cmd.do === 'make' ? ['m', cmd.at, cmd.kind] : [cmd.do, cmd.lv ?? cmd.u ?? 0];
@@ -21,7 +25,7 @@ export function read(g, [a, b, then, x]) {
 }
 // 从头走一遍。look(局面, 下一步命令, 第几步) 每走一步之前叫一次，返回 false 就停在那
 export function replay(tape, look = () => {}) {
-  const g = newGame({ ...tape, map: MAPS.find(m => m.id === tape.map) }); begin(g);
+  const g = opening(tape);
   for (const [i, line] of tape.cmds.entries()) { const cmd = read(g, line); if (look(g, cmd, i) === false) break; play(g, cmd); } return g;
 }
 

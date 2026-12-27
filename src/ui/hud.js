@@ -34,7 +34,7 @@ export function buttons() {
   const p = g.players[g.turn], mine = myTurn(), idle = mine && S.mode !== 'busy', left = mine ? g.units.filter(u => u.p === S.me && !u.done && !(u.c < 0)).length : 0, list = [];
   $('app').dataset.turn = mine ? 'me' : 'other'; paintArmy($('app'), S.watch ? g.turn : S.me);
   if (mine) {
-    const ready = powersReady(p), c = CO[p.cos[p.on].id];
+    const ready = powersReady(p), c = CO[p.cos[p.on].id]; if (S.bond) list.push(el('button', { class: 'btn main bond', onclick: S.bond.run }, S.bond.name, el('small', {}, S.bond.note)));
     for (const lv of ready) list.push(el('button', { class: `btn cast lv${lv}`, disabled: !idle, onclick: () => S.ui.cast(lv) }, el('span', { class: 'ico', html: starSvg(1) }), lv === 1 ? c.p1.name : lv === 2 ? c.p2.name : '合击'));
     // 差不到一颗星的也摆出来，写明还差多少。五角星最后一个角太尖，差 0.1 颗看着就像满了
     if (!p.pow) for (const lv of [1, 2]) { const s = p.cos[p.on], gap = starsNeeded(s, lv) - stars(s); if (gap > 0 && gap < 1) list.push(el('button', { class: 'btn cast', disabled: true }, lv === 1 ? c.p1.name : c.p2.name, el('small', {}, `差 ${Math.ceil(gap * 10 - 1e-6) / 10} 颗星`))); }
