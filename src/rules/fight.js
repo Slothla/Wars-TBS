@@ -1,6 +1,7 @@
 // 打架怎么算。
 //
-//   伤害 = (表上的数 × 攻击% + 运气 0~9) × 自己剩几成血 × (200 - 防御 - 地形星 × 对方耐久)%
+//   伤害 = (表上的数 × 攻击% + 运气 0~9 + 暴击多打的) × 自己剩几成血 × (200 - 防御 - 地形星 × 对方耐久)%
+//   暴击是加不是乘：乘的话步兵打超重坦还是挠痒痒，加的话谁都有机会碰瓷
 //   先手打完，活着的一方按剩下的血还手。间接部队不还手，也不会被还手。
 import { MAIN, SIDE } from '../data/units.js';
 import { POWER_BONUS } from '../data/cos.js';
@@ -39,16 +40,17 @@ export function defOf(g, u, uc) {
 export const starsAt = (g, u, c) => (u.k.kind === 'air' ? 0 : terrain(g, c).star);
 // 这一下的运气最少多少、最多多少
 export const luckOf = (g, u) => { const p = g.players[u.p]; return coOf(p).luck?.(p.pow) ?? [0, LUCK]; };
-export const midLuck = (g, u) => { const [a, b] = luckOf(g, u); return (a + b) / 2; };
-export const critOf = (g, u) => { const p = g.players[u.p]; return coOf(p).crit?.(p.pow) ?? [0, 1]; };
+// 暴击的概率、暴击多打几点
+export const critOf = (g, u) => { const p = g.players[u.p]; return coOf(p).crit?.(p.pow) ?? [0, 0]; };
+// 摊平了算，一下平均多打几点。对手估计要挨多少的时候用
+export const midLuck = (g, u) => { const [a, b] = luckOf(g, u), [rate, more] = critOf(g, u); return (a + b) / 2 + rate * more; };
 
 // a 在 ac 打站在 bc 的 b。opt: hpA hpB luck crit back run
 export function hurt(g, a, b, ac, bc, { hpA = a.hp, hpB = b.hp, luck = 0, crit = false, back = false, run = 0 } = {}) {
   const w = weapon(a, b); if (!w || hpA <= 0) return 0;
   const base = (w === 'main' ? MAIN : SIDE)[a.k.i][b.k.i];
   const soak = 200 - defOf(g, b, bc) - starsAt(g, b, bc) * ten(hpB);
-  let n = (base * atkOf(g, a, b, ac, bc, { back, run }) / 100 + luck) * ten(hpA) / 10 * Math.max(0, soak) / 100;
-  if (crit) n *= critOf(g, a)[1];
+  let n = (base * atkOf(g, a, b, ac, bc, { back, run }) / 100 + luck + (crit ? critOf(g, a)[1] : 0)) * ten(hpA) / 10 * Math.max(0, soak) / 100;
   n = Math.min(hpB, Math.floor(n));
   if (n >= hpB && coOf(g.players[b.p]).floor?.({ hp: hpB }) && hpB > 1) n = hpB - 1;
   return n;
@@ -58,31 +60,28 @@ const answers = (g, a, b, ac, bc) => !!b.k.range && b.k.range[0] === 1 && g.geo.
 const muted = (g, a, b) => { const p = g.players[a.p]; return !!coOf(p).mute?.(b, p.pow); };
 const strikesFirst = (g, a, b, ac, bc) => { const p = g.players[b.p]; return !!coOf(p).first?.(p.pow) && answers(g, a, b, ac, bc) && !muted(g, a, b); };
 
-// 开打前给人看的预测：每一下最少多少最多多少。暴击另外标出来，不混进去
+// 开打前给人看的预测：每一下最少多少最多多少。暴击不混进去，另外标：crit 是概率，big 是真暴击了打多少
 export function forecast(g, a, b, ac = a.c) {
   const bc = b.c, run = g.geo.dist(a.c, ac), first = strikesFirst(g, a, b, ac, bc), can = answers(g, a, b, ac, bc) && !muted(g, a, b);
-  const out = { first, crit: critOf(g, a), critBack: critOf(g, b), way: weapon(a, b), wayBack: can ? weapon(b, a) : null }, [a0, a1] = luckOf(g, a), [b0, b1] = luckOf(g, b);
-  if (first) {
-    out.back = [hurt(g, b, a, bc, ac, { back: true, luck: b0 }), hurt(g, b, a, bc, ac, { back: true, luck: b1 })];
-    const left = [a.hp - out.back[1], a.hp - out.back[0]];
-    out.hit = [left[0] > 0 ? hurt(g, a, b, ac, bc, { hpA: left[0], run, luck: a0 }) : 0, left[1] > 0 ? hurt(g, a, b, ac, bc, { hpA: left[1], run, luck: a1 }) : 0];
-  } else {
-    out.hit = [hurt(g, a, b, ac, bc, { run, luck: a0 }), hurt(g, a, b, ac, bc, { run, luck: a1 })];
-    const left = [b.hp - out.hit[1], b.hp - out.hit[0]];
-    out.back = can && left[1] > 0 ? [left[0] > 0 ? hurt(g, b, a, bc, ac, { hpA: left[0], back: true, luck: b0 }) : 0, hurt(g, b, a, bc, ac, { hpA: left[1], back: true, luck: b1 })] : can ? [0, 0] : null;
-  }
+  // 一下最少、最多打多少：剩血最少的时候配最差的运气，剩血最多配最好的
+  const swing = (hp, back, crit) => { const [x, y, xc, yc] = back ? [b, a, bc, ac] : [a, b, ac, bc]; return luckOf(g, x).map((luck, i) => (hp[i] > 0 ? hurt(g, x, y, xc, yc, { hpA: hp[i], luck, crit, back, run: back ? 0 : run }) : 0)); };
+  const out = { first, crit: critOf(g, a)[0], critBack: critOf(g, b)[0], way: weapon(a, b), wayBack: can ? weapon(b, a) : null }; let mine = [a.hp, a.hp], theirs = [b.hp, b.hp];
+  if (first) { out.back = swing(theirs, true); mine = [a.hp - out.back[1], a.hp - out.back[0]]; }
+  out.hit = swing(mine, false);
+  if (!first) { theirs = [b.hp - out.hit[1], b.hp - out.hit[0]]; out.back = can ? swing(theirs, true) : null; }
+  out.big = out.crit ? swing(mine, false, true) : null; out.bigBack = out.critBack && out.back ? swing(theirs, true, true) : null;
   out.foe = [ten(b.hp - out.hit[1]), ten(b.hp - out.hit[0])]; out.me = out.back ? [ten(a.hp - out.back[1]), ten(a.hp - out.back[0])] : [ten(a.hp), ten(a.hp)];
   return out;
 }
 
 // 给对手 AI 用的快速估算：平均打掉多少、平均挨多少、打死的概率
 export function expect(g, a, b, ac = a.c) {
-  const bc = b.c, run = g.geo.dist(a.c, ac), [rate, mul] = critOf(g, a), first = strikesFirst(g, a, b, ac, bc), can = answers(g, a, b, ac, bc) && !muted(g, a, b);
+  const bc = b.c, run = g.geo.dist(a.c, ac), [rate] = critOf(g, a), first = strikesFirst(g, a, b, ac, bc), can = answers(g, a, b, ac, bc) && !muted(g, a, b);
   const [a0, a1] = luckOf(g, a), mid = midLuck(g, b); let hpA = a.hp, take = 0;
   if (first) { take = hurt(g, b, a, bc, ac, { back: true, luck: mid }); hpA -= take; if (hpA <= 0) return { give: 0, take, kill: 0 }; }
   const lo = hurt(g, a, b, ac, bc, { hpA, run, luck: a0 }), hi = hurt(g, a, b, ac, bc, { hpA, run, luck: a1 }), mean = (lo + hi) / 2;
   let kill = lo >= b.hp ? 1 : hi >= b.hp ? (hi - b.hp + 1) / Math.max(1, hi - lo + 1) : 0, give = mean;
-  if (rate) { const big = Math.min(b.hp, mean * mul); give = mean * (1 - rate) + big * rate; if (big >= b.hp) kill = Math.max(kill, rate); }
+  if (rate) { const big = (hurt(g, a, b, ac, bc, { hpA, run, luck: a0, crit: true }) + hurt(g, a, b, ac, bc, { hpA, run, luck: a1, crit: true })) / 2; give = mean * (1 - rate) + big * rate; if (big >= b.hp) kill = Math.max(kill, rate); }
   if (!first && can && kill < 1) { const left = b.hp - give; if (left > 0) take = hurt(g, b, a, bc, ac, { hpA: left, back: true, luck: mid }) * (1 - kill); }
   return { give, take, kill };
 }

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { newGame, dump, load, clone, ten, stars, starsNeeded, powersReady, priceOf, menuAt, make, put, holds, incomeOf } from '../src/rules/game.js';
 import { play, begin, dropSpots } from '../src/rules/play.js';
 import { reach, pathTo, stopAt, moveOf, supply } from '../src/rules/move.js';
-import { forecast, expect, hurt, canHit, farthest, inRange } from '../src/rules/fight.js';
+import { forecast, expect, hurt, canHit, farthest, inRange, starsAt } from '../src/rules/fight.js';
 import { view, sees } from '../src/rules/sight.js';
 import { COS, CO, STAR } from '../src/data/cos.js';
 import { UNITS, U, MAIN, SIDE } from '../src/data/units.js';
@@ -146,6 +146,8 @@ test('指挥官：每个人的能力都真的生效', () => {
   const duel = (id, lv, prep = () => {}) => { const g = calm(start(id, 'dash')); g.players[0].pow = lv; prep(g); return g; };
   { const g = duel('liv', 0), a = add(g, 'giant', 1, 2, 5), b = add(g, 'inf', 0, 2, 4); assert.equal(hurt(g, a, b, a.c, b.c), 99); b.hp = 50; assert.equal(hurt(g, a, b, a.c, b.c), 50); }
   { const g = calm(start('dash')), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 6, 4); assert.ok(hurt(g, a, b, at(g, 5, 4), b.c, { run: 3 }) > hurt(g, a, b, at(g, 5, 4), b.c)); }
+  { const g = duel('lucky', 0), a = add(g, 'inf', 0, 2, 4), b = add(g, 'giant', 1, 2, 5), hit = o => hurt(g, a, b, a.c, b.c, o), soak = (100 - 10 * starsAt(g, b, b.c)) / 100, near = (x, y) => assert.ok(Math.abs(x - y) <= 1, `${x} 该是 ${y} 上下`); near(hit({ crit: true }) - hit(), 50 * soak); near(hit({ crit: true, hpA: 50 }) - hit({ hpA: 50 }), 25 * soak);
+    const f = forecast(g, a, b); assert.equal(f.crit, 0.15); assert.ok(f.hit[1] < 15 && f.big[0] > 35, '步兵也能碰瓷超重坦'); assert.equal(f.bigBack, null); assert.equal(forecast(g, b, a).big, null); assert.ok(forecast(g, b, a).bigBack); assert.ok(expect(g, a, b).give > (hit() + hit({ luck: 9 })) / 2 + 4); g.players[0].pow = 2; near(hit({ crit: true }) - hit(), 80 * soak); }
   { const g = duel('heron', 0); assert.ok(menuAt(g, at(g, 1, 0)).some(k => k.id === 'heli')); const g2 = duel('mil', 0); assert.ok(!menuAt(g2, at(g2, 1, 0)).some(k => k.id === 'heli')); }
   { const g = duel('tide', 0), a = add(g, 'tank', 0, 7, 5), b = add(g, 'tank', 1, 6, 5), wet = hurt(g, a, b, a.c, b.c); assert.ok(wet > hurt(g, a, b, at(g, 5, 5), b.c)); }
   { const g = duel('bjorn', 0), a = add(g, 'tank', 1, 2, 5), b = add(g, 'tank', 0, 2, 4), still = hurt(g, a, b, a.c, b.c); b.moved = true; assert.ok(hurt(g, a, b, a.c, b.c) > still); g.players[0].pow = 2; assert.ok(forecast(g, a, b).first); }
