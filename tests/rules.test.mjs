@@ -184,7 +184,7 @@ test('每天开始自动攒半颗星，替补攒一半，攒满就停', () => {
 test('后手的补偿：送兵、送一天的钱、不给', () => {
   const seats = [{ cos: ['dash'] }, { cos: ['bjorn'] }], n = gift => { const g = newGame({ map: MAPS[0], seats, gift }); return [0, 1].map(p => g.units.filter(u => u.p === p).length); };
   assert.deepEqual(n(true), [1, 2]); assert.deepEqual(n(false), [1, 1]); assert.deepEqual(n('cash'), [1, 1]); const cash = (map, how, k = 2) => { const g = newGame({ map: MAPS.find(m => m.id === map), seats: Array.from({ length: k }, () => ({ cos: ['liv'] })), gift: how, funds: 500 }); begin(g); return g.players.map(p => p.funds); };
-  assert.deepEqual(cash('first', 'cash'), [3500, 3500]); assert.deepEqual(cash('first', true), [3500, 500]); assert.deepEqual(cash('gorge', 'cash'), [4500, 500], '本来就公平的图不补'); assert.deepEqual(cash('cross', 'cash', 4), [5500, 5500, 5500, 500]);
+  assert.deepEqual(cash('first', 'cash'), [3500, 3500]); assert.deepEqual(cash('first', true), [3500, 500]); assert.deepEqual(cash('gorge', 'cash'), [4500, 4500]); assert.deepEqual(cash('cross', 'cash', 4), [5500, 5500, 5500, 500]);
 });
 
 test('兵力记录：每天一笔，终局再一笔，赶在败方撤走之前', () => {
@@ -193,9 +193,9 @@ test('兵力记录：每天一笔，终局再一笔，赶在败方撤走之前',
   const four = newGame({ map: MAPS.find(m => m.fold === 'quad'), seats: Array(4).fill({ cos: ['dash'] }) }); begin(four); play(four, { do: 'quit' }); while (four.turn !== 0 && four.day === 1) flip(four); assert.equal(four.log.at(-1)[1], null);
 });
 
-test('对手五档：名字和系数一一对应，精锐夹在老兵和名将中间，先手胜率每档每种资金都测过', () => {
+test('对手五档：名字和系数一一对应，低难度不会摆炮阵那几手，先手胜率每档每种资金都测过', () => {
   assert.deepEqual(Object.keys(LEVELS), Object.keys(LEVEL_NAME)); const { normal, elite, hard } = LEVELS;
-  for (const k of Object.keys(hard)) assert.ok(elite[k] >= Math.min(normal[k], hard[k]) - 1e-9 && elite[k] <= Math.max(normal[k], hard[k]) + 1e-9, k);
+  for (const k of Object.keys(hard)) assert.equal(typeof elite[k], 'number', k); for (const k of ['gun', 'wall', 'leash', 'herd', 'thrift']) { assert.ok(hard[k] > 0, k); assert.equal(elite[k], 0, k); assert.equal(normal[k], 0, k); }
   for (const m of MAPS.filter(x => x.odds)) for (const lv of ['normal', 'elite', 'hard']) for (const f of [0, 10000, 30000]) assert.equal(m.odds[lv]?.[f]?.length, 3, `${m.name} ${lv} ${f}：送兵、不给、送钱各一个数`);
   for (const lv of Object.keys(LEVELS)) { const g = newGame({ map: MAPS[0], seats: [{ cos: ['liv'], ai: lv }, { cos: ['dash'], ai: lv }], seed: 3 }); begin(g); for (let i = 0; i < 6; i++) { const t = g.turn; for (const c of think(g, lv)) play(g, c); assert.notEqual(g.turn, t, lv); } }
 });
@@ -237,4 +237,14 @@ test('棋谱：一边下一边记，压成一串字再读回来，照着走一�
     for (let i = 0; i < 24 && !g.over; i++) for (const c of think(g, 'normal')) { tape.cmds.push(jot(g, c)); play(g, c); if (g.over) break; }
     const text = await toText(tape), back = await fromText(`棋谱在这：\n${text}\n`); assert.deepEqual(back, JSON.parse(JSON.stringify(tape))); assert.equal(JSON.stringify(dump(replay(back)).units), JSON.stringify(dump(g).units)); assert.equal(replay(back).rng, g.rng); if (!g.over) { const mid = midTape(g), was = JSON.stringify(dump(g)); for (let i = 0; i < 8 && !g.over; i++) for (const c of think(g, 'normal')) { mid.cmds.push(jot(g, c)); play(g, c); if (g.over) break; } const two = await fromText(await toText(mid)); assert.equal(JSON.stringify(mid.from), was, '半路记的开头被后面改了'); const face = x => JSON.stringify({ ...dump(x), players: x.players.map(p => ({ ...p, mem: null })) }); assert.equal(face(replay(two)), face(g), '从半路记起的走不回来'); } assert.ok(text.length < tape.cmds.length * 14, `${map.id} ${tape.cmds.length} 步 ${text.length} 个字`);
   }
+});
+
+test('断峡以前不送兵：那时候的棋谱没写送了谁，照样走得回来；现在的写明了', async () => {
+  const setup = { map: 'gorge', fog: false, funds: 0, gift: true, seed: 5, seats: [{ cos: ['mil'], ai: null }, { cos: ['liv'], ai: 'hard' }] }, count = t => replay(t).units.filter(u => u.p === 1).length, now = newTape(setup), { extra, ...old } = now;
+  assert.equal(extra.length, 1); assert.equal(count(now), 2); assert.equal(count(old), 1); assert.equal(count(await fromText(await toText(now))), 2);
+});
+
+test('会用炮：对面有重坦，手里有钱，名将舍得造炮；炮不往敌人够得着的地方站', () => {
+  const g = newGame({ map: MAPS.find(m => m.id === 'gorge'), seats: [{ cos: ['mil'] }, { cos: ['bjorn'] }], seed: 11 }); begin(g); let guns = 0; while (g.day < 16 && !g.over) { const w = g.turn; for (const c of think(g, 'hard')) { if (c.do === 'make' && ['arty', 'mlrs'].includes(c.kind)) guns++; play(g, c); if (g.over || g.turn !== w) break; } }
+  assert.ok(guns >= 3, `半个月只造了 ${guns} 门`);
 });

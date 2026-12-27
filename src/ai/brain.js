@@ -21,8 +21,18 @@ import { decide } from './ahead.js';
 // 其余的是权衡用的系数，由 tools/tune.mjs 让它自己跟自己打几千局调出来，手改之前先看看那边
 export const BASE = {
   noise: 0, build: 1, patience: 0.75, hoard: 1.5,
+  fear: 1.09, bold: 1, brave: 1.83, aim: 0.9, focus: 0.425, kill: 0.0971, take: 0.522, base: 0.211, thief: 0.6, body: 1933, first: 352,
+  cage: 0.0459, gun: 1.1, haul: 0.242, shy: 1.99, wall: 0.195, wall2: 0.325, herd: 1, leash: 1,
+  greed: 0.722, foe: 0.708, done: 4.67, begin: 0.0741, grab: 1.48, slowly: 0.479,
+  pull: 0.663, match: 0.62, least: 273, star: 0.00486, fix: 0.0699, door: 1107,
+  foot: 1.35, more: 5.09, thrift: 0.562, need: 5.97, dish: 1.5, soak: 1.87, same: 1.3,
+  t_inf: 0.856, t_at: 0.442, t_recon: 0.507, t_arty: 2.2, t_tank: 5.88, t_flak: 2.39, t_sam: 0.737, t_mlrs: 0.899, t_heavy: 1.01, t_giant: 2.45, t_heli: 1.58, t_jet: 0.776, t_bomber: 0.971, t_ghost: 0.277, t_cruiser: 0.929, t_sub: 0.423, t_ship: 0.42, t_carrier: 0.677,
+};
+// 会用炮、几座厂一起算账之前的名将。“精锐”是拿它和老兵掺出来的，留着，免得低难度跟着变
+const PLAIN = {
+  noise: 0, build: 1, patience: 0.75, hoard: 0,
   fear: 1.27, bold: 0.981, brave: 1.88, aim: 0.444, focus: 0.363, kill: 0.181, take: 0.449, base: 0.206, thief: 0.608, body: 1440, first: 434,
-  cage: 0.1,
+  cage: 0.1, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0,
   greed: 0.735, foe: 0.47, done: 3.52, begin: 0.163, grab: 1.6, slowly: 0.683,
   pull: 0.57, match: 0.38, least: 295, star: 0.00425, fix: 0.162, door: 1540,
   foot: 1.13, more: 0.793, good: 1.08, bad: 1.74, same: 0.817, big: 0.788,
@@ -32,7 +42,7 @@ export const BASE = {
 const GREEN = {
   noise: 0, build: 1, patience: 0.75, hoard: 0,
   fear: 0.8, bold: 0.4, brave: 1.1, aim: 0.55, focus: 0.36, kill: 0.35, take: 0.95, base: 0.35, thief: 0.8, body: 900, first: 400,
-  cage: 0,
+  cage: 0, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0,
   greed: 1.15, foe: 1.45, done: 1.25, begin: 0.4, grab: 0.5, slowly: 0.84,
   pull: 0.82, match: 0.55, least: 250, star: 0.006, fix: 0.11, door: 1800,
   foot: 0.55, more: 0.25, good: 1.7, bad: 0.75, same: 0.95, big: 0.9,
@@ -43,7 +53,7 @@ const NORMAL = { ...GREEN, noise: 0.1, fear: 0.5, focus: 0.2, greed: 1, build: 0
 export const LEVELS = {
   easy: { ...GREEN, noise: 0.45, fear: 0.12, focus: 0, greed: 0.8, build: 0, patience: 0 },
   normal: NORMAL,
-  elite: mix(NORMAL, BASE, 0.4),                       // 老兵和名将差得太远，中间掺一档。试过 0.4、0.5、0.6，0.4 离两头最匀
+  elite: mix(NORMAL, PLAIN, 0.4),                      // 老兵和名将差得太远，中间掺一档。试过 0.4、0.5、0.6，0.4 离两头最匀
   hard: BASE,
   nightmare: BASE,                                     // 脾气跟名将一样，差别是出手前先推演，见 ahead.js
 };
@@ -67,11 +77,31 @@ function far(g, walk, goal) {
 }
 const baseHit = (a, b) => (a.ammo && MAIN[a.i][b.i]) || SIDE[a.i][b.i];     // 兵种对兵种，表上的数
 
+// 十个指挥官各自的打法：在公用的底子上，哪几样乘多少。也是自己跟自己打练出来的，见 tools/tune.mjs
+export const WAYS = {
+  liv: { fear: 0.51, brave: 0.76, aim: 0.88, focus: 0.84, kill: 1.49, take: 1.31, first: 1.73, gun: 0.8, greed: 0.91, pull: 0.62, fix: 1.49, star: 0.66, more: 0.66, need: 0.84, thrift: 0.89, soak: 1.29, t_at: 0.65, t_recon: 1.27, t_arty: 1.43, t_tank: 1.37, t_flak: 0.89, t_sam: 1.11, t_heavy: 0.53, t_giant: 1.33, t_heli: 1.55, t_jet: 0.81, t_bomber: 0.86, t_ghost: 0.56, t_cruiser: 0.72, t_sub: 1.28, t_ship: 1.08, t_carrier: 1.51 },
+  dash: { fear: 0.75, focus: 0.85, kill: 0.91, take: 0.65, first: 1.11, gun: 0.79, greed: 0.52, pull: 0.8, foot: 1.17, more: 1.52, thrift: 1.33, soak: 1.18, t_inf: 0.68, t_at: 1.31, t_arty: 0.65, t_flak: 1.42, t_sam: 0.74, t_heavy: 1.85, t_giant: 0.9, t_heli: 0.62, t_jet: 1.15, t_bomber: 0.9, t_cruiser: 1.35, t_sub: 0.89, t_ship: 0.65, t_carrier: 0.69 },
+  lucky: { fear: 0.9, aim: 0.8, focus: 0.75, kill: 1.19, first: 0.84, gun: 0.88, shy: 0.87, wall: 1.11, greed: 0.92, fix: 1.09, star: 0.89, more: 0.89, dish: 1.22, soak: 1.32, t_tank: 1.56, t_flak: 1.29, t_sam: 1.31, t_heavy: 1.51, t_giant: 1.51, t_heli: 0.91, t_ghost: 0.83, t_sub: 1.1, t_ship: 1.46, t_carrier: 0.91 },
+  heron: { aim: 0.78, focus: 1.48, kill: 0.78, take: 1.47, first: 0.9, gun: 0.87, shy: 0.85, wall: 0.92, pull: 0.86, fix: 0.5, foot: 0.75, more: 0.83, need: 0.87, thrift: 0.85, dish: 1.28, soak: 1.27, t_inf: 0.86, t_recon: 0.65, t_arty: 0.91, t_flak: 0.75, t_sam: 1.24, t_mlrs: 0.66, t_heavy: 1.48, t_giant: 1.22, t_heli: 0.9, t_jet: 1.49, t_bomber: 1.1, t_ghost: 1.13, t_cruiser: 1.15, t_sub: 0.7, t_carrier: 0.63 },
+  tide: { aim: 0.8, focus: 1.09, kill: 1.32, first: 1.64, gun: 0.81, shy: 1.08, wall: 0.86, greed: 0.9, pull: 0.92, fix: 1.28, star: 0.88, foot: 0.71, more: 0.78, need: 0.77, dish: 1.41, soak: 1.41, t_inf: 1.1, t_at: 1.09, t_recon: 1.09, t_arty: 0.68, t_tank: 0.84, t_flak: 1.11, t_mlrs: 1.44, t_jet: 1.59, t_bomber: 1.26, t_ghost: 0.76, t_cruiser: 0.69, t_carrier: 0.61 },
+  bjorn: { fear: 0.88, aim: 0.92, focus: 0.84, kill: 0.8, take: 0.72, first: 1.4, gun: 0.64, wall: 0.78, greed: 0.75, pull: 0.85, fix: 0.77, star: 1.19, foot: 0.54, more: 0.68, need: 1.29, soak: 1.33, t_recon: 1.31, t_arty: 0.81, t_tank: 1.17, t_mlrs: 1.11, t_heavy: 1.58, t_jet: 0.86, t_bomber: 0.92, t_ghost: 2.1, t_cruiser: 0.75, t_ship: 2.04 },
+  mil: { fear: 0.79, brave: 0.82, aim: 0.69, focus: 1.64, kill: 1.32, take: 0.64, first: 0.79, gun: 0.55, shy: 0.8, greed: 0.69, foot: 0.69, more: 0.77, need: 0.81, dish: 0.72, soak: 0.58, t_inf: 1.32, t_at: 1.71, t_arty: 1.25, t_flak: 1.45, t_mlrs: 1.21, t_heavy: 1.33, t_heli: 1.13, t_jet: 1.23, t_bomber: 0.69, t_cruiser: 0.8, t_sub: 1.16, t_ship: 0.56, t_carrier: 1.61 },
+  reynard: { fear: 0.77, brave: 0.87, aim: 0.83, kill: 1.15, take: 1.18, first: 0.78, shy: 1.08, wall: 0.8, greed: 0.87, pull: 0.59, fix: 0.54, star: 0.88, foot: 0.79, more: 1.11, need: 0.72, soak: 0.92, t_inf: 1.2, t_recon: 1.17, t_tank: 0.6, t_flak: 0.87, t_sam: 0.84, t_heavy: 0.78, t_giant: 1.37, t_jet: 1.1, t_bomber: 1.2, t_ghost: 0.74, t_cruiser: 1.17, t_sub: 1.24, t_ship: 0.51, t_carrier: 0.74 },
+  tag: { fear: 0.89, brave: 1.1, focus: 1.25, kill: 1.28, first: 0.72, gun: 1.12, wall: 0.64, greed: 0.85, pull: 0.82, fix: 1.17, more: 1.52, need: 1.27, dish: 1.45, soak: 1.43, t_inf: 1.53, t_at: 1.92, t_arty: 0.88, t_tank: 0.79, t_flak: 1.35, t_sam: 1.5, t_mlrs: 0.78, t_heavy: 1.21, t_giant: 1.3, t_heli: 1.35, t_jet: 1.54, t_bomber: 1.24, t_ghost: 0.66, t_cruiser: 1.63, t_sub: 0.77, t_ship: 1.32, t_carrier: 0.85 },
+  echo: { fear: 0.91, aim: 1.16, focus: 1.1, kill: 1.11, first: 0.79, gun: 0.85, wall: 1.25, greed: 0.76, pull: 0.75, fix: 0.9, foot: 1.09, more: 1.17, soak: 1.3, t_inf: 0.61, t_at: 1.19, t_recon: 0.69, t_arty: 0.62, t_tank: 0.85, t_flak: 1.11, t_sam: 1.12, t_heavy: 0.91, t_heli: 0.8, t_jet: 0.72, t_ghost: 0.66, t_cruiser: 1.41, t_sub: 0.86, t_ship: 1.24 },
+};
+// 名将和噩梦的脾气 = 底子 × 这个指挥官的打法 × 临时改的几样。style 里 cast、buy、patience 是直接给的，别的都是倍数；raw 是整套直接给，练系数用
+const FLAT = new Set(['cast', 'buy', 'patience']), tuned = new WeakMap(), plain = {};
+function temper(id, style = plain) {
+  if (style.raw) return style.raw; let by = tuned.get(style); if (!by) tuned.set(style, by = {}); if (by[id]) return by[id];
+  const P = { ...BASE }; for (const k in WAYS[id]) P[k] *= WAYS[id][k]; for (const k in style) P[k] = FLAT.has(k) ? style[k] : P[k] * style[k]; P.pull = Math.min(0.9, P.pull); return by[id] = P;
+}
+
 const FADE = [];                                                             // 路远打的折，按走几步存着，免得反复算乘方
 
 class Mind {
   constructor(g, level) {
-    this.g = g; this.me = g.players[g.turn]; this.P = typeof level === 'object' ? { ...BASE, ...level } : LEVELS[level] ?? LEVELS.normal; this.team = this.me.team; this.walks = new Map(); this.salt = (g.rng ^ (g.day * 7919)) >>> 0;
+    this.g = g; this.me = g.players[g.turn]; this.P = typeof level === 'object' ? temper(this.me.cos[this.me.on].id, level) : level === 'hard' ? temper(this.me.cos[this.me.on].id) : LEVELS[level] ?? LEVELS.normal; this.team = this.me.team; this.walks = new Map(); this.salt = (g.rng ^ (g.day * 7919)) >>> 0;
     this.look();
   }
   jitter() { if (!this.P.noise) return 1; this.salt = (Math.imul(this.salt, 1664525) + 1013904223) >>> 0; return 1 + (this.salt / 4294967296 - 0.5) * 2 * this.P.noise; }
@@ -109,11 +139,19 @@ class Mind {
       if (e.k.indirect) for (const c of G.ring(e.c, e.k.range[0], farthest(g, e))) z[c] = 1;
       else if (e.ghost) for (const c of G.ring(e.c, 0, e.k.move + 1)) z[c] = 1;
       else for (const c of walk.list) { const o = g.grid[c]; if (!o || o === e || o.p === this.me.i) for (const n of G.nb[c]) z[n] = 1; }
-      this.zone.push([e, z]);
+      // 它一回合只能打一下：够得着的人越多，轮到谁头上的机会就越小
+      let crowd = 0; if (this.P.herd) for (const u of this.mine) if (u.c >= 0 && z[u.c] && canHit(e, u)) crowd += Math.min(u.hp, baseHit(e.k, u.k)) * u.k.cost;
+      this.zone.push([e, z, crowd]);
     }
-    this.expo = new Map();
+    this.roofs = undefined; this.expo = new Map(); this.walls = this.lures = null; this.guns = new Map();
     const f = this.F = new Float32Array(G.n), h = this.E = new Float32Array(G.n);
     for (const [list, into] of [[this.mine, f], [this.foe, h]]) for (const u of list) if (u.k.range) { const v = u.k.cost * u.hp / 100; for (const c of G.ring(u.c, 0, 9)) into[c] += v * (10 - G.dist(c, u.c)) / 10; }
+  }
+  // 炮罩着的地方：敌人凑到 c 旁边来打，我下回合有几门炮打得着它（折成 0~1）。没有炮就不谈
+  roof() {
+    if (this.roofs !== undefined) return this.roofs; const g = this.g, G = g.geo, guns = this.mine.filter(u => u.k.indirect && u.k.range && u.k.id !== 'sam' && u.k.id !== 'carrier' && u.ammo > 0 && u.c >= 0); if (!guns.length) return this.roofs = null;
+    const hit = new Float32Array(G.n), out = this.roofs = new Float32Array(G.n); for (const u of guns) for (const c of G.ring(u.c, Math.max(1, u.k.range[0] - 1), u.k.range[1])) hit[c] += u.hp / 100;
+    for (let c = 0; c < G.n; c++) { let s = 0; for (const n of G.nb[c]) s += hit[n]; out[c] = Math.min(1, s / G.nb[c].length / 1.5); } return out;
   }
   // u 站在 c，下回合大概会被打掉几成（0~1）
   risk(u, c) {
@@ -121,7 +159,7 @@ class Mind {
     if (!memo) this.expo.set(key, memo = new Float32Array(g.geo.n).fill(-1));
     if (memo[c] < 0) {
       let keep = 1; const { hp, hits, moved } = u; u.hp = 100; u.moved = !still;
-      for (const [e, z] of this.zone) if (z[c] && canHit(e, u)) keep *= 1 - this.P.aim * hurt(g, e, u, e.c, c, { luck: midLuck(g, e) }) / 100;
+      for (const [e, z, crowd] of this.zone) if (z[c] && canHit(e, u)) { let p = this.P.aim; if (this.P.herd) { const w = Math.min(100, baseHit(e.k, k)) * k.cost; p = Math.min(0.95, p * Math.min(1, w / (crowd + 0.5 * w)) ** this.P.herd); } keep *= 1 - p * hurt(g, e, u, e.c, c, { luck: midLuck(g, e) }) / 100; }
       u.hp = hp; u.hits = hits; u.moved = moved; memo[c] = 1 - keep;
     }
     return Math.min(1, memo[c] * 100 / Math.max(20, u.hp));
@@ -130,7 +168,7 @@ class Mind {
   fear(u, c) {
     if (!this.P.fear) return 0;
     const f = this.F[c], e = this.E[c], brave = f / (f + e + 1);
-    return this.mood * Math.max(0.1, 1.55 - this.P.brave * brave) * u.k.cost * (this.P.fear * this.risk(u, c) * u.hp / 100 + (this.P.cage && this.boxed(u, c) ? this.P.cage : 0));
+    return (u.k.indirect ? this.P.shy : this.P.leash > 0.01 && !u.k.foot && this.roof() ? 1 + this.P.leash * (1 - this.roof()[c]) : 1) * this.mood * Math.max(0.1, 1.55 - this.P.brave * brave) * u.k.cost * (this.P.fear * this.risk(u, c) * u.hp / 100 + (this.P.cage && this.boxed(u, c) ? this.P.cage : 0));
   }
   // u 停在 c，下回合会不会被围得出不去：每个出口要么已经站着敌人，要么敌人走得过来，而且来的人够堵
   boxed(u, c) {
@@ -214,9 +252,48 @@ class Mind {
     }
     return best;
   }
+  // 猜每个敌人下回合会站到哪：打得着我的人的，多半凑上来打最值的那个；打不着的，朝最近的人走过来，或者不动。[敌人, [[格子, 几成], ...]]
+  lure() {
+    if (this.lures) return this.lures; const g = this.g, G = g.geo, me = this.me.i, out = this.lures = [];
+    for (const e of [...this.foe, ...this.ghosts]) {
+      if (e.ghost || !e.k.range || e.k.indirect) { out.push([e, [[e.c, e.ghost ? 0.4 : 0.8]]]); continue; }
+      const r = this.walk(e), hits = []; let sum = 0, close = null, gap = 99;
+      for (const c of r.list) {
+        const o = g.grid[c]; if (o && o !== e) continue; let top = 0;
+        for (const n of G.nb[c]) { const v = g.grid[n]; if (v && v.p === me && canHit(e, v)) { const w = Math.min(v.hp, baseHit(e.k, v.k) * e.hp / 100) * v.k.cost; if (w > top) top = w; } }
+        if (top) { hits.push([c, top * top]); sum += top * top; }
+        else if (!hits.length) { let d = 99; for (const v of this.mine) { const x = G.dist(v.c, c); if (x < d) d = x; } if (d < gap) { gap = d; close = c; } }
+      }
+      if (hits.length) { for (const h of hits) h[1] *= 0.75 / sum; hits.push([e.c, 0.2]); out.push([e, hits]); } else out.push([e, close === null || close === e.c ? [[e.c, 0.8]] : [[close, 0.45], [e.c, 0.35]]]);
+    }
+    return out;
+  }
+  // 远程部队今天停在各格，下回合大概能打掉多少钱。值钱的先算，几个敌人都可能够得着的，按打得着最值那个算
+  shots(u) {
+    let out = this.guns.get(u.k); if (out) return out; const g = this.g, G = g.geo; this.guns.set(u.k, out = new Float32Array(G.n)); const rest = new Float32Array(G.n).fill(1), p = new Float32Array(G.n);
+    const list = this.lure().map(([e, spots]) => [canHit(u, e) ? Math.min(e.hp, baseHit(u.k, e.k)) / 100 * this.worth(e) : 0, spots]).filter(x => x[0]).sort((a, b) => b[0] - a[0]);
+    for (const [gain, spots] of list) { const touched = []; for (const [c, w] of spots) for (const n of G.ring(c, u.k.range[0], u.k.range[1])) { if (!p[n]) touched.push(n); p[n] += w; } for (const n of touched) { const q = Math.min(1, p[n]); out[n] += rest[n] * q * gain; rest[n] *= 1 - q; p[n] = 0; } }
+    return out;
+  }
+  // 站在每格能替后面的远程部队挡掉多少：敌人要去打它得从哪些格子过，路越窄，堵一格就越值
+  screen() {
+    if (this.walls) return this.walls; const g = this.g, G = g.geo, me = this.me.i, out = this.walls = new Float32Array(G.n);
+    for (const a of this.mine) {
+      if (!a.k.indirect || !a.k.range) continue;
+      for (const e of this.foe) {
+        if (!e.k.range || e.k.indirect || !canHit(e, a) || G.dist(e.c, a.c) > e.k.move + 1) continue;
+        const r = this.walk(e), move = moveOf(g, e), back = far(g, e.k.walk, a.c), own = back === null ? 0 : stepCost(e.k.walk, g.t[a.c]) || 1, wide = [], on = [];
+        for (const c of r.list) { const o = g.grid[c]; if (o && o.p !== me && o !== e) continue; if (r.cost[c] + back[c] - own <= move && c !== a.c) { on.push(c); wide[r.cost[c]] = (wide[r.cost[c]] ?? 0) + 1; } }
+        if (!on.some(c => G.dist(c, a.c) === 1)) continue;
+        const hit = Math.min(a.hp, baseHit(e.k, a.k) * e.hp / 100) / 100 * a.k.cost; for (const c of on) if (c !== e.c) out[c] += hit / wide[r.cost[c]];
+      }
+    }
+    return out;
+  }
   // 只是站到 c，值多少
   stand(u, c) {
-    const g = this.g, t = terrain(g, c); let v = this.aim(u, c) - this.fear(u, c);
+    const g = this.g, t = terrain(g, c); let v = u.k.indirect && this.P.gun ? this.P.haul * this.aim(u, c) + this.P.gun * this.shots(u)[c] * u.hp / 100 : this.aim(u, c); v -= this.fear(u, c);
+    if (this.P.wall && !u.k.indirect) v += this.P.wall * this.screen()[c];
     if (u.k.kind !== 'air') v += t.star * u.k.cost * this.P.star;
     if (this.P.cage && u.k.cost < 14000) v += this.P.cage * 0.6 * this.guard(u, c);
     if (t.make && g.own[c] === this.me.i && !(t.fix === u.k.kind && ten(u.hp) < 7)) v -= this.P.door;      // 别堵自家工厂门
@@ -241,7 +318,7 @@ class Mind {
         const jail = this.jail?.get(e); if (jail) gain += jail * (x.kill + x.give / 100 * 0.3);
         if (this.P.focus && !x.kill) gain *= 1 + this.P.focus * Math.min(1, (this.gang.get(e) ?? 0) / Math.max(1, e.hp));
         const left = u.hp - x.take, back = this.fear(u, c) * (x.kill > 0.6 ? 0.75 : 1);
-        const score = gain * this.jitter() - x.take / 100 * u.k.cost * this.P.take - (left <= 0 ? u.k.cost : 0) + (base + this.fear(u, c)) * this.P.base - back;
+        const score = gain * this.jitter() - x.take / 100 * u.k.cost * this.P.take - (left <= 0 ? u.k.cost : 0) + (base + this.fear(u, c)) * this.P.base + (this.P.wall2 && !u.k.indirect ? this.P.wall2 * this.screen()[c] : 0) - back;
         offer(score, { c, then: 'hit', at: e.id, r });
       }
       if (u.k.foot) {
@@ -334,9 +411,10 @@ function* fightPhase(m, my) {
 function* marchPhase(m, my) {
   const g = m.g; m.look(); m.plan();
   const gap = u => m.foe.reduce((n, e) => Math.min(n, g.geo.dist(u.c, e.c)), 99);
-  const list = m.mine.filter(u => !u.done).sort((a, b) => gap(a) - gap(b));
+  const last = u => (m.P.gun && u.k.indirect && u.k.range ? 100 : 0), list = m.mine.filter(u => !u.done).sort((a, b) => last(a) + gap(a) - last(b) - gap(b)); let back = false;
   for (const u of list) {
     if (u.done || !g.by.has(u.id)) continue;
+    if (!back && last(u)) { back = true; m.look(); m.plan(); }          // 远程最后走：人墙站好了，再看看敌人还过不过得来
     if (m.glance()) { m.zones(); m.plan(); }                // 上一队走完，看得见的可能变了
     const o = m.options(u);
     // 残血的同类凑一队
@@ -441,13 +519,20 @@ function choose(m, c, later) {
   const isle = land && !walkable.length && !m.foe.some(e => far(g, 'tread', e.c)[c] < 999);
   const sea = m.targets.filter(t => far(g, 'boots', t)[homeSpot(m)] >= 999).length;
   if (sea && !land) { const cars = count(k => k.id === 'lift' || k.id === 'barge'), need = Math.min(3, Math.ceil(sea / 4)); if (cars < need) { const k = menu.find(x => x.id === 'lift') ?? menu.find(x => x.id === 'barge'); if (k) return k; } }
-  if (land && foot < want) { const inf = menu.find(k => k.id === 'inf'); if (inf && (isle ? foot < 6 : fighters * 1.6 >= foot || budget < 7000 || g.day <= 3)) return inf; }
+  if (land && foot < want && (isle || m.P.thrift <= 0.4)) { const inf = menu.find(k => k.id === 'inf'); if (inf && (isle ? foot < 6 : fighters * 1.6 >= foot || budget < 7000 || g.day <= 3)) return inf; }
   if (isle) return foot < 4 ? menu.find(k => k.id === 'inf') : null;
 
   // 大招能打折的（雷纳德），快攒满了就先别买大件，等打折那天一口气买。跟真人学的：他每次甩卖前都憋两三天，一局省下十几万；
   // 名将学会以后，雷纳德的胜率从 60% 涨到 69%（四张图 720 局）
   const slot = me.cos[me.on], lack = starsNeeded(slot, 2) - stars(slot), waiting = !me.pow && lack > 0 && lack <= m.P.hoard && coOf(me).price?.(2) < 1;
 
+  if (m.P.thrift > 0.4) {                                                    // 几座厂一起算账：这座造什么，要看剩下的钱在后面几座还能换来多少
+    const quiet = m.P.buy === 'save' || waiting, worth = new Map(), of = s => { const kind = terrain(g, s).make; let l = worth.get(kind); if (!l) worth.set(kind, l = menuAt(g, s).filter(k => k.range && !(quiet && !k.foot) && priceOf(g, me, k) <= me.funds).map(k => [k, priceOf(g, me, k), (k.id === 'inf' && foot < want ? Math.max(m.P.need, quality(m, k, s, count)) : quality(m, k, s, count)) * k.cost])); return l; };
+    const unit = 500, n = Math.floor(me.funds / unit); let rest = Float64Array.from({ length: n + 1 }, (_, i) => i * unit * m.P.thrift);
+    for (const s of later) { const next = rest.slice(); for (const [, price, v] of of(s)) { const d = Math.ceil(price / unit); for (let i = d; i <= n; i++) { const x = v + rest[i - d]; if (x > next[i]) next[i] = x; } } rest = next; }
+    let top = [rest[n], null]; for (const [k, price, v] of of(c)) { const x = v + rest[Math.floor((me.funds - price) / unit)]; if (x > top[0]) top = [x, k]; }
+    return top[1];
+  }
   let best = null;
   for (const k of menu) {
     const cost = priceOf(g, me, k); if (cost > budget || !k.range || ((m.P.buy === 'save' || waiting) && !k.foot)) continue;
@@ -458,6 +543,22 @@ function choose(m, c, later) {
   return best && best[0] > 0.05 ? best[1] : land && foot < want + 2 ? menu.find(k => k.id === 'inf') ?? null : null;
 }
 const homeSpot = m => { const g = m.g; const c = g.own.findIndex((o, i) => o === m.me.i && g.t[i] === T.hq); return c >= 0 ? c : m.mine[0]?.c ?? 0; };
+// 从 c 造出来的 k，能不能走到打得着 goal 的地方。一局里不会变，记着
+function touch(g, k, goal, c) {
+  let all = roads.get(g); if (!all) roads.set(g, all = {}); const memo = all.touch ??= new Map(), key = (k.i * 4096 + goal) * 4096 + c; let v = memo.get(key); if (v !== undefined) return v; v = false;
+  for (const s of g.geo.ring(goal, k.range[0], k.range[1])) if (stepCost(k.walk, g.t[s]) && far(g, k.walk, s)[c] < 999) { v = true; break; } memo.set(key, v); return v;
+}
+// 每花一块钱值多少：对着对面现在有的东西，打一下能打掉几倍身价、挨一下要掉几成，两边一比。永远大于零，不会因为对面有重坦就觉得什么都不值得买
+function quality(m, k, c, count) {
+  const g = m.g, list = m.foe.concat(m.ghosts); let all = 0, dish = 0, soak = 0, near = 0;
+  for (const e of list) {
+    const w = e.k.cost * e.hp / 100 + 600, can = !e.k.hide || !e.hide || e.k.hide.by.includes(k.id); all += w; if (touch(g, k, e.c, c)) near += w;
+    if (can) dish += w * Math.min(100, baseHit(k, e.k)) / 100 * e.k.cost / k.cost; soak += w * Math.min(100, baseHit(e.k, k)) / 100;
+  }
+  let v = m.P['t_' + k.id] ?? 0.3; if (all) v *= (dish / all + 0.08) ** m.P.dish / (soak / all + 0.25) ** m.P.soak * (0.2 + 0.8 * near / all); else v *= ['sam', 'jet', 'flak', 'carrier', 'cruiser', 'sub'].includes(k.id) ? 0.2 : 0.7;
+  const same = count(x => x === k), total = Math.max(4, count(x => !!x.range && !x.foot)); v *= 1 - Math.min(0.75, same / total * m.P.same * (k.foot ? 0.63 : 1));
+  return v * m.jitter();
+}
 function appeal(m, k, c, count) {
   const g = m.g, list = m.foe.concat(m.ghosts); let v = m.P['t_' + k.id] ?? 0.3;
   if (!m.P.build) return v * (0.4 + (m.jitter() - 0.55) * 1.4);
