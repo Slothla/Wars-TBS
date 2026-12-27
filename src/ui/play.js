@@ -1,7 +1,7 @@
 // 人怎么下棋：点部队、选路、出菜单、选目标、看预测、下命令。还有轮到谁的调度。
 //
 // S.mode：idle 等你点  peek 看敌人范围  picked 选了部队  menu 选了落点  target 选打谁  drop 选放哪  launch 选炸哪  busy 在播动画
-import { S, opt, save, seen, eyes, team, human, myTurn, dropSave } from './state.js';
+import { S, opt, keepOpt, save, seen, eyes, team, human, myTurn, dropSave } from './state.js';
 import { $, el, paintArmy, shield, money } from './bits.js';
 import { say, refresh, buttons, card, pop, plates, hurry, banner } from './hud.js';
 import { show, settle } from './show.js';
@@ -54,7 +54,10 @@ export function pick(u, quiet) {
   S.shots = new Map(); const roll = canRoll(g, u);
   if (u.k.range) for (const e of enemies()) if (canHit(u, e)) { const from = [...S.stops].filter(([c, how]) => how === 'stop' && (roll || c === u.c) && inRange(g, u, c, e.c)).map(([c]) => c); if (from.length) S.shots.set(e, from); }
   const edge = new Set(); if (u.k.range) for (const [c, how] of S.stops) if (how === 'stop' && (roll || c === u.c)) g.geo.ring(c, u.k.range[0], farthest(g, u)).forEach(x => edge.add(x)); for (const c of r.list) edge.delete(c);
-  paint(S.range = { move: r.list, reach: u.k.indirect && !roll ? [] : [...edge], hit: [...S.shots.keys()].map(e => e.c), fire: halo(u, u.c) }); card(u.c); buttons();
+  // 登陆舰要开上沙滩、港口才装卸得了，浅色的水看着像浅滩，其实还是海。能靠的格子亮绿的，头几回顺便说一声
+  const quay = u.k.id === 'barge' ? [...S.stops].filter(([c, how]) => how === 'stop' && stepCost('tread', g.t[c])).map(([c]) => c) : [];
+  paint(S.range = { move: r.list, ok: quay, reach: u.k.indirect && !roll ? [] : [...edge], hit: [...S.shots.keys()].map(e => e.c), fire: halo(u, u.c) }); card(u.c); buttons();
+  if (quay.length && !quiet && (opt.quay ?? 0) < 3) { opt.quay = (opt.quay ?? 0) + 1; keepOpt(); say('绿格子能靠岸装卸', 2600); }
 }
 // 点谁就是选谁：手里拿着一队，再点自己另一队还能动的，永远是换成它，不会顺手合流。真想合流，手机上底下那排按钮最前面会多出一个，电脑上就在它脚边冒出来
 function swap(u) {
@@ -135,7 +138,12 @@ export function menu() {
     if (u.k.hide) list.push({ id: 'hide', name: u.hide ? u.k.hide.off : u.k.hide.on, note: u.hide ? '' : `每天耗油 ${u.k.hide.burn}`, run: () => send({ then: u.hide ? 'show' : 'hide' }) });
     list.push({ id: 'wait', name: '待命', note: halo(u, c).length && c !== u.c && !canRoll(g, u) ? '红圈下回合才能打' : '', main: !list.length, run: () => send({}) });
   }
-  list.push({ id: 'back', name: '取消', run: back }); paint({ move: S.r.list, hit: inReach(c).map(e => e.c), fire: halo(u, c) }); offer(list); buttons();
+  list.push({ id: 'back', name: '取消', run: back }); paint({ move: S.r.list, ok: S.range.ok, hit: inReach(c).map(e => e.c), fire: halo(u, c) }); offer(list); buttons(); const why = stuck(u, c); if (why) say(why, 3600);
+}
+// 车上有人却放不下来，说清楚差在哪。还在海上赶路、四周没岸的不用说
+function stuck(u, c) {
+  const g = S.g; if (!u.load?.length || g.grid[c] && g.grid[c] !== u || u.load.some(x => dropSpots(g, u, c, x).length)) return ''; if (u.load.some(x => stepCost(x.k.walk, g.t[c]))) return '旁边没有空地，人放不下来';
+  return !g.geo.nb[c].some(n => u.load.some(x => stepCost(x.k.walk, g.t[n]))) ? '' : `这格是${TERRAIN[g.t[c]].name}，放不了人。${u.k.id === 'barge' ? '得开上沙滩或者港口' : '得停在陆地上空'}`;
 }
 function dropping(i) { S.mode = 'drop'; S.cargo = i; const g = S.g, used = S.drops.map(d => d[1]); S.spots = dropSpots(g, S.sel, S.dest, S.sel.load[i]).filter(c => !used.includes(c)); $('acts').hidden = true; paint({ gold: S.spots, ok: used }); say(`点一格，把${S.sel.load[i].k.name}放下去`, 3000); }
 function putDown(c) {
