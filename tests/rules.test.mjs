@@ -163,6 +163,12 @@ test('指挥官：每个人的能力都真的生效', () => {
   { const g = duel('tide', 0), t = add(g, 'tank', 1, 6, 4); g.players[0].cos[0].charge = STAR * 9; play(g, { do: 'power', lv: 2 }); flip(g); assert.equal(moveOf(g, t), 4); flip(g); assert.equal(moveOf(g, t), 6); }
 });
 
+test('对手：运输机油只够回家就先回家，机场等着落飞机就不造东西；送不过去的岛不买船', () => {
+  const g = newGame({ map: MAPS.find(m => m.id === 'isles'), funds: 0, gift: true, seats: [{ cos: ['liv'] }, { cos: ['bjorn'] }], seed: 3 }); begin(g); const field = g.own.findIndex((o, c) => o === 0 && g.t[c] === T.airport), far = [...g.t.keys()].filter(c => g.t[c] === T.sea && !g.grid[c] && g.geo.dist(c, field) === 10)[0];
+  const lift = make(g, 'lift', 0, far), man = make(g, 'inf', 0, -1); lift.load.push(man); lift.fuel = 17; put(g, lift); g.players[0].funds = 40000; const had = g.geo.dist(lift.c, field);
+  for (const c of think(g, 'hard')) { if (c.do === 'make') assert.notEqual(c.at, field, '机场得留给它落'); play(g, c); if (g.over || g.turn !== 0) break; } assert.ok(g.geo.dist(lift.c, field) <= had - 5, '载着人也得先回家');
+  for (let k = 0; k < 3 && g.by.has(lift.id) && lift.fuel < 90; k++) { while (g.turn !== 0) { const t = g.turn; for (const c of think(g, 'easy')) { play(g, c); if (g.turn !== t) break; } } for (const c of think(g, 'hard')) { play(g, c); if (g.turn !== 0) break; } } assert.ok(g.by.has(lift.id), '没掉下去');
+});
 test('棋谱：只改了某个指挥官的数，没有他的旧局照样读得通', () => {
   const tape = (v, ...cos) => ({ v, seats: cos.map(c => ({ cos: [c] })) }); assert.ok(fits(tape(RULES, 'heron', 'liv'))); assert.ok(fits(tape(2, 'liv', 'bjorn'))); assert.ok(!fits(tape(2, 'liv', 'heron'))); assert.ok(!fits(tape(1, 'liv', 'bjorn'))); assert.ok(!fits({ seats: [{ cos: ['liv'] }] }));
 });

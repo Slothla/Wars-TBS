@@ -11,7 +11,7 @@ import { TERRAIN, T, CAPTURE, SILO } from '../data/terrain.js';
 import { UNITS, U, MAIN, SIDE } from '../data/units.js';
 import { ten, terrain, coOf, foes, powersReady, stars, starsNeeded, priceOf, menuAt, LIMIT } from '../rules/game.js';
 import { sees } from '../rules/sight.js';
-import { reach, pathTo, stopAt, stepCost, moveOf, canCarry, canJoin } from '../rules/move.js';
+import { reach, pathTo, stopAt, stepCost, moveOf, canCarry, canJoin, burnOf } from '../rules/move.js';
 import { hurt, expect, canHit, farthest, canRoll, inRange, midLuck } from '../rules/fight.js';
 import { dropSpots } from '../rules/play.js';
 import { decide } from './ahead.js';
@@ -205,6 +205,8 @@ class Mind {
     const g = this.g, G = g.geo, me = this.me, goals = new Map(); if (this.planned === g.tick) return; this.planned = g.tick; this.goals = goals; this.sorted = new Map();
     const targets = []; for (let c = 0; c < G.n; c++) if (terrain(g, c).hold && (g.own[c] < 0 || foes(g, g.own[c], me.i))) targets.push(c);
     this.targets = targets;
+    // 该回家加油的。机场常常只有一座，得给它们腾出来，不然飞回来没地方落，在门口转到掉下去
+    this.dry = this.P.gun ? this.mine.filter(u => u.k.burn && u.c >= 0 && this.spare(u, u.c, 0) < u.k.move + 2 * u.k.burn) : [];
     // 步兵一人认领一个据点
     const pairs = [], foot = this.mine.filter(u => u.k.foot);
     this.stuck = new Set();
@@ -239,7 +241,7 @@ class Mind {
       if (u.k.range && !u.k.foot) for (const c of enemyHq) list.push([c, 1200 + u.k.cost * 0.12, 1]);
       if (u.k.foot) for (const c of enemyHq) list.push([c, 1500, 0]);
       // 残血回家修，没油回家加
-      const hurtBy = 10 - ten(u.hp), dry = u.k.burn && u.fuel < 12 + u.k.burn * 3, empty = u.k.ammo && !u.ammo && !SIDE[u.k.i].some(x => x);
+      const hurtBy = 10 - ten(u.hp), dry = u.k.burn && (u.fuel < 12 + u.k.burn * 3 || (this.P.gun && this.spare(u, u.c, 0) < u.k.move)), empty = u.k.ammo && !u.ammo && !SIDE[u.k.i].some(x => x);
       if (hurtBy >= 4 || dry || empty) for (let c = 0; c < G.n; c++) if (g.own[c] === me.i && terrain(g, c).fix === u.k.kind && (!g.grid[c] || g.grid[c] === u)) list.push([c, (this.P.cage && this.boxed(u, c) ? 0.3 : 1) * (hurtBy >= 4 ? hurtBy * u.k.cost * this.P.fix : 0) + (dry ? u.k.cost * 3 : 0) + (empty ? u.k.cost * 0.6 : 0), 0]);
       // 只能打飞机的，没飞机就跟着大部队
       if (!list.length && this.mine.length > 1) { let best = null; for (const o of this.mine) if (o !== u && o.k.range && !o.k.foot) { const v = this.F[o.c]; if (!best || v > best[0]) best = [v, o.c]; } if (best) list.push([best[1], 600, 2]); }
@@ -293,6 +295,21 @@ class Mind {
     }
     return out;
   }
+  // 飞机、船离最近一个能加油的自家据点还有多远。先看空着的，都占着才算占着的
+  home(u) {
+    if (this.homes?.tick !== this.g.tick) this.homes = { tick: this.g.tick }; const g = this.g, id = u.k.walk + u.k.kind; if (this.homes[id]) return this.homes[id]; const out = this.homes[id] = new Int16Array(g.geo.n).fill(999), all = [];
+    for (let c = 0; c < g.geo.n; c++) if (g.own[c] === this.me.i && terrain(g, c).fix === u.k.kind) all.push(c); const free = all.filter(c => !g.grid[c]);
+    for (const s of free.length ? free : all) { const way = far(g, u.k.walk, s); for (let c = 0; c < g.geo.n; c++) if (way[c] < out[c]) out[c] = way[c]; } return out;
+  }
+  // 飞到 c 停下，剩下的油过完这一夜，还富余多少够飞回家。小于零就是有去无回
+  spare(u, c, used) {
+    const g = this.g; if (g.own[c] === this.me.i && terrain(g, c).fix === u.k.kind) return 99; const d = this.home(u)[c], burn = burnOf(g, u); if (d >= 999) return 99; return u.fuel - used - burn - d - Math.max(0, Math.ceil(d / u.k.move) - 1) * burn;
+  }
+  // 隔着水的据点里，眼下有几个送得过去：运输机、登陆舰停到旁边，下回合多半还在。对面的船和飞机守着的，去一艘沉一艘
+  open(k) {
+    const g = this.g, u = { id: -1, k, p: this.me.i, c: -1, hp: 100, fuel: k.fuel, ammo: 0, done: false, moved: true, hide: false, hits: 0, again: false, load: [] };
+    return [...this.isles].filter(c => g.geo.ring(c, 0, k.id === 'barge' ? 2 : 1).some(s => stepCost(k.walk, g.t[s]) && stepCost('boots', g.t[s]) && this.risk(u, s) < 0.25)).length;
+  }
   // 只是站到 c，值多少
   stand(u, c) {
     const g = this.g, t = terrain(g, c); let v = u.k.indirect && this.P.gun ? this.P.haul * this.aim(u, c) + this.P.gun * this.shots(u)[c] * u.hp / 100 : this.aim(u, c); v -= this.fear(u, c);
@@ -300,6 +317,7 @@ class Mind {
     if (u.k.kind !== 'air') v += t.star * u.k.cost * this.P.star;
     if (this.P.cage && u.k.cost < 14000) v += this.P.cage * 0.6 * this.guard(u, c);
     if (t.make && g.own[c] === this.me.i && !(t.fix === u.k.kind && ten(u.hp) < 7)) v -= this.P.door;      // 别堵自家工厂门
+    if (this.dry.length && t.fix && g.own[c] === this.me.i && !this.dry.includes(u)) for (const w of this.dry) if (w.k.kind === t.fix && far(g, w.k.walk, c)[w.c] <= w.k.move * 2) { v -= w.k.cost * 0.6; break; }      // 有飞机等着落，别占着
     if (t.make && g.own[c] >= 0 && foes(g, g.own[c], this.me.i)) v += this.P.door;                          // 堵别人家的
     return v;
   }
@@ -307,13 +325,13 @@ class Mind {
   // 一队的全部选择里最好的两个：最好的动作，和只是走走站站的最好结果
   options(u) {
     const g = this.g, G = g.geo, me = this.me, r = this.walk(u), roll = canRoll(g, u), co = coOf(me);
-    let act = null, stay = null;
+    let act = null, stay = null; const tank = this.P.gun && u.k.burn && u.c >= 0;
     const offer = (score, cmd) => { score *= 1; if (!act || score > act.score) act = { score, cmd }; };
     const shots = u.k.range ? this.foe.filter(e => e.hp > 0 && canHit(u, e)) : [];
     for (const c of r.list) {
       const how = stopAt(g, u, c); if (how !== 'stop') continue;
-      const base = this.stand(u, c);
-      if (!stay || base > stay.score) stay = { score: base, c };
+      const lost = tank && this.spare(u, c, r.cost[c]) < 0 ? u.k.cost : 0, base = this.stand(u, c);      // 有去无回的格子，等于把整架扔了
+      if (!stay || base - lost > stay.score) stay = { score: base - lost, c };
       if (shots.length && (roll || c === u.c)) for (const e of shots) {
         const d = G.dist(c, e.c); if (d < u.k.range[0] || d > farthest(g, u)) continue;
         const x = expect(g, u, e, c), cost = this.worth(e); let gain = x.give / 100 * cost + x.kill * cost * this.P.kill;
@@ -321,7 +339,7 @@ class Mind {
         const jail = this.jail?.get(e); if (jail) gain += jail * (x.kill + x.give / 100 * 0.3);
         if (this.P.focus && !x.kill) gain *= 1 + this.P.focus * Math.min(1, (this.gang.get(e) ?? 0) / Math.max(1, e.hp));
         const left = u.hp - x.take, back = this.fear(u, c) * (x.kill > 0.6 ? 0.75 : 1);
-        const score = gain * this.jitter() - x.take / 100 * u.k.cost * this.P.take - (left <= 0 ? u.k.cost : 0) + (base + this.fear(u, c)) * this.P.base + (this.P.wall2 && !u.k.indirect ? this.P.wall2 * this.screen()[c] : 0) - back;
+        const score = gain * this.jitter() - x.take / 100 * u.k.cost * this.P.take - (left <= 0 ? u.k.cost : 0) + (base + this.fear(u, c)) * this.P.base + (this.P.wall2 && !u.k.indirect ? this.P.wall2 * this.screen()[c] : 0) - back - lost;
         offer(score, { c, then: 'hit', at: e.id, r });
       }
       if (u.k.foot) {
@@ -425,7 +443,7 @@ function* fightPhase(m, my, who) {
 function* marchPhase(m, my, who) {
   const g = m.g; m.look(); m.plan();
   const gap = u => m.foe.reduce((n, e) => Math.min(n, g.geo.dist(u.c, e.c)), 99);
-  const last = u => (m.P.gun && u.k.indirect && u.k.range ? 100 : 0), list = m.mine.filter(u => !u.done && (!who || who(u.k))).sort((a, b) => last(a) + gap(a) - last(b) - gap(b)); let back = false;
+  const last = u => (m.P.gun && u.k.indirect && u.k.range ? 100 : m.dry.includes(u) ? 50 : 0), list = m.mine.filter(u => !u.done && (!who || who(u.k))).sort((a, b) => last(a) + gap(a) - last(b) - gap(b)); let back = false;
   for (const u of list) {
     if (u.done || !g.by.has(u.id)) continue;
     if (!back && last(u)) { back = true; m.look(); m.plan(); }          // 远程最后走：人墙站好了，再看看敌人还过不过得来
@@ -455,13 +473,15 @@ function* ferry(m, my) {
     if (car) { yield walkTo(r, u, car.c, 'load'); if (!my()) return; }
   }
   for (const car of cars()) {
-    const r = reach(g, car);
+    const r = reach(g, car), gone = c => (m.P.gun && car.k.burn && m.spare(car, c, r.cost[c]) < 0 ? car.k.cost + car.load.reduce((n, x) => n + x.k.cost, 0) : 0);      // 飞过去就回不来的，算把整架扔了
+    // 油只够回家的先回家，车上有人也得回。真有一架载着步兵一直飞，二十天没加过油，自己掉进海里
+    if (m.P.gun && m.spare(car, car.c, 0) < car.k.move + 2) { const way = m.home(car); let go = car.c; for (const c of r.list) if (way[c] < way[go] && stopAt(g, car, c) === 'stop') go = c; if (go !== car.c) { yield walkTo(r, car, go); if (!my()) return; } continue; }
     if (car.load.length) {
       // 找一个好的下客点
       let best = null;
       for (const c of r.list) {
         if (stopAt(g, car, c) !== 'stop') continue;
-        const risk = m.fear(car, c); let v = -risk;
+        const risk = m.fear(car, c); let v = -risk - gone(c);
         const drops = [], used = new Set();
         car.load.forEach((x, i) => {
           let top = null;
@@ -473,7 +493,7 @@ function* ferry(m, my) {
       if (best && best.v > 900) { yield walkTo(r, car, best.c, 'drop', { drops: best.drops }); if (!my()) return; m.mine = g.units.filter(x => x.p === me.i); m.plan(); continue; }
       // 还没到，往目标开
       const to = heading(m, car); let go = null;
-      for (const c of r.list) if (stopAt(g, car, c) === 'stop') { const v = -to[c] * 400 - m.fear(car, c); if (!go || v > go[0]) go = [v, c]; }
+      for (const c of r.list) if (stopAt(g, car, c) === 'stop') { const v = -to[c] * 400 - gone(c) - m.fear(car, c) * (m.P.gun ? 1 + car.load.reduce((n, x) => n + x.k.cost, 0) / car.k.cost : 1); if (!go || v > go[0]) go = [v, c]; }
       if (go && go[1] !== car.c) { yield walkTo(r, car, go[1]); if (!my()) return; }
       continue;
     }
@@ -484,7 +504,7 @@ function* ferry(m, my) {
     for (const c of r.list) {
       if (stopAt(g, car, c) !== 'stop') continue;
       let near = 99; for (const u of wait) { if (!stepCost(u.k.walk, g.t[c])) { near = Math.min(near, 30 + G.dist(c, u.c)); continue; } near = Math.min(near, far(g, u.k.walk, c)[u.c] + 0.1 * far(g, car.k.walk, c)[car.c]); }
-      const v = -near * 300 - m.fear(car, c) - (terrain(g, c).make && g.own[c] === me.i ? 900 : 0); if (!go || v > go[0]) go = [v, c];
+      const v = -near * 300 - gone(c) - m.fear(car, c) - (terrain(g, c).make && g.own[c] === me.i ? 900 : 0); if (!go || v > go[0]) go = [v, c];
     }
     if (go && go[1] !== car.c) { yield walkTo(r, car, go[1]); if (!my()) return; }
     for (const u of wait) { if (u.done || !g.by.has(u.id)) continue; const q = reach(g, u); if (q.cost[car.c] >= 0 && canCarry(car, u)) { yield walkTo(q, u, car.c, 'load'); if (!my()) return; } }
@@ -530,12 +550,15 @@ function choose(m, c, later, held = 0) {
   const want = Math.min(12, Math.max(3, Math.ceil(walkable.length * m.P.foot))) + Math.min(5, Math.floor(fighters * m.P.more));
   const keep = later.filter(s => terrain(g, s).make === 'land').length * 1000, budget = cash - (foot < want ? keep : 0);
   const land = terrain(g, c).make === 'land';
+  if (!land && m.dry?.some(u => u.k.kind === terrain(g, c).fix && g.by.has(u.id) && !(g.own[u.c] === me.i && terrain(g, u.c).fix === u.k.kind) && far(g, u.k.walk, c)[u.c] <= u.k.move)) return null;      // 明天有飞机要回来加油，今天别造东西堵在这
   // 推演的时候会叫它试别的买法：头一件先买 P.buy 那种，save 是今天不买大件
   if (m.P.buy && !m.bought) { const k = menu.find(x => x.id === m.P.buy); if (k) { m.bought = true; return k; } }
   // 困在岛上的人要船要飞机
   const isle = land && !walkable.length && !m.foe.some(e => far(g, 'tread', e.c)[c] < 999);
   const sea = m.targets.filter(t => far(g, 'boots', t)[homeSpot(m)] >= 999).length;
-  if (sea && !land) { const cars = count(k => k.id === 'lift' || k.id === 'barge'), need = Math.min(3, Math.ceil(sea / 4)); if (cars < need) { const k = menu.find(x => x.id === 'lift') ?? menu.find(x => x.id === 'barge'); if (k) return k; } }
+  // 会用炮的那几档先看送不送得过去，活不下来的岛不算数；登陆舰一万二太贵，有机场就只买运输机。以前是“不到三件就补一件”，真人打沉一艘它补一艘，一局白送八万四。
+  // 群岛上改完打改之前，360 局赢 68%
+  if (sea && !land) { const k = menu.find(x => x.id === 'lift') ?? menu.find(x => x.id === 'barge'), cars = count(k => k.id === 'lift' || k.id === 'barge'); if (k && cars < 3 && (!m.P.gun || k.id === 'lift' || !g.own.some((o, q) => o === me.i && terrain(g, q).make === 'air')) && cars < Math.ceil((m.P.gun ? m.open(k) : sea) / 4)) return k; }
   if (land && foot < want && (isle || m.P.thrift <= 0.4)) { const inf = menu.find(k => k.id === 'inf'); if (inf && (isle ? foot < 6 : fighters * 1.6 >= foot || budget < 7000 || g.day <= 3)) return inf; }
   if (isle) return foot < 4 ? menu.find(k => k.id === 'inf') : null;
 
