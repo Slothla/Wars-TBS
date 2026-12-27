@@ -1,5 +1,5 @@
 // 标题、开局设置、各种弹窗、图鉴、结算。
-import { S, opt, keepOpt, save, readSave, dropSave, keepTape, lastTape, seen, team, human, learn, isNight } from './state.js';
+import { S, BUILD, opt, keepOpt, save, readSave, dropSave, keepTape, lastTape, seen, team, human, learn, isNight } from './state.js';
 import { $, el, face, meter, money, paintArmy, minimap, shield, starSvg, crest } from './bits.js';
 import { story, curve } from './chart.js';
 import { refresh, plates, buttons, card, pads, say, banner, levelOf } from './hud.js';
@@ -28,7 +28,7 @@ const seg = (list, now, pick, label) => el('div', { class: 'seg', role: 'group',
 // ── 标题 ──
 export function title() {
   S.run++; $('sheet').hidden = true; $('end').hidden = true; $('app').dataset.screen = 'title'; clearUi(); const s = readSave();
-  $('title').replaceChildren(el('div', { class: 'poster' }, el('h1', {}, '沙盘战争'), el('p', {}, '同样的兵，不同的人。'), el('div', { class: 'keys' }, s ? el('button', { class: 'btn main', onclick: () => { wake(); resume(s); } }, '继续', el('small', {}, `${s.g.map.name}，第 ${s.g.day} 天`)) : null, el('button', { class: `btn${s ? '' : ' main'}`, onclick: () => { wake(); sound('pick'); setup(); } }, '开战'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); pedia(); } }, '图鉴'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); settings(); } }, '设置')))); $('title').hidden = false;
+  $('title').replaceChildren(el('div', { class: 'poster' }, el('h1', {}, '沙盘战争'), el('p', {}, '同样的兵，不同的人。'), el('div', { class: 'keys' }, s ? el('button', { class: 'btn main', onclick: () => { wake(); resume(s); } }, '继续', el('small', {}, `${s.g.map.name}，第 ${s.g.day} 天`)) : null, el('button', { class: `btn${s ? '' : ' main'}`, onclick: () => { wake(); sound('pick'); setup(); } }, '开战'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); pedia(); } }, '图鉴'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); settings(); } }, '设置')), BUILD ? el('small', { class: 'ver' }, `${BUILD} 更新`) : null)); $('title').hidden = false;
   demo();
 }
 const clearUi = () => { for (const id of ['acts', 'odds', 'card', 'duel', 'banner', 'cutin']) $(id).hidden = true; $('pops').replaceChildren(); delete $('app').dataset.fight; say(''); };
@@ -36,10 +36,12 @@ function demo() { S.demo = true; S.tape = null; S.watch = true; S.me = 0; S.fast
 function enter(g) { S.g = g; S.eye = null; S.low = new Map(); S.knownBy = g.players.map(() => [...g.own]); S.known = S.knownBy[S.me]; S.board.skip = false; S.duel.on = false; S.board.mine = S.demo || S.watch ? -1 : g.own.findIndex((o, c) => o === S.me && TERRAIN[g.t[c]].id === 'hq'); S.board.setGame(g); learn(); refresh(); pads(); S.board.fit(); S.board.home(true); settle(); refresh(); S.at = null; card(null); S.danger = false; clear(); if (S.demo) { S.board.goal.pitch = 0.74; S.board.goal.dist = S.board.base * 0.86; S.board.now = { ...S.board.goal }; } }
 function open(g, me) { S.demo = false; $('title').hidden = true; $('end').hidden = true; $('sheet').hidden = true; $('app').dataset.screen = 'play'; S.me = me; S.watch = !g.players.some(p => !p.ai); enter(g); if (S.board.mine >= 0 && (innerWidth <= 820 || innerHeight <= 520 || matchMedia('(pointer: coarse)').matches)) S.board.close(S.board.mine); }
 // 打到一半规则改了的局照样能接着打。棋谱前半段对不上了，就从眼下接着记，不能让人打完了没得拷
-export function resume(s = readSave()) { if (!s) return title(); S.run++; S.tape = (s.tape?.v ?? 1) === RULES && s.tape ? s.tape : midTape(s.g); open(s.g, s.me); say('接着上次打'); if (S.g.over) return finish(); next(); }
+export function resume(s = readSave()) { if (!s) return title(); S.run++; S.tape = (s.tape?.v ?? 1) === RULES && s.tape ? s.tape : midTape(s.g); stamp(); open(s.g, s.me); say('接着上次打'); if (S.g.over) return finish(); next(); }
+// 棋谱里记着从第几步起是哪版页面在下。打到一半页面更新了，对手的脑子也就换了，看棋谱的人得知道
+const stamp = () => { const by = (S.tape.by ??= []); if (by.at(-1)?.[1] !== BUILD) by.push([S.tape.cmds.length, BUILD]); };
 async function start(conf) {
   S.run++; keep(conf); const map = MAPS.find(m => m.id === conf.map), deal = { seats: conf.seats.slice(0, map.fold === 'quad' ? 4 : 2).map(s => ({ cos: conf.duo ? s.cos.slice(0, 2) : [s.cos[0]], ai: s.by === 'me' ? null : s.by })), fog: conf.fog, funds: conf.funds, gift: conf.gift ?? true, seed: (Math.random() * 4294967296) >>> 0 }, g = newGame({ map, ...deal });
-  S.tape = { ...newTape({ map: map.id, ...deal }), at: new Date().toISOString().slice(0, 16) };
+  S.tape = { ...newTape({ map: map.id, ...deal }), at: new Date().toISOString().slice(0, 16) }; stamp();
   const ev = begin(g); open(g, Math.max(0, g.players.findIndex(p => !p.ai))); save(); const me = g.players[S.me], c = CO[me.cos[0].id]; if (!S.watch) say(`${c.name}：${c.lines.open}`, 4200); await banner('第 1 天', `${ARMIES[g.turn].name} ${CO[g.players[g.turn].cos[0].id].name}`, g.turn); next();
   if (!opt.played && !S.watch) { opt.played = true; keepOpt(); setTimeout(() => { if (S.g === g && S.mode === 'idle') say('点自己的部队，再点蓝格子。空工厂点一下能造兵', 6000); }, 4300); }
 }

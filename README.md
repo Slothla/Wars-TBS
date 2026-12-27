@@ -12,7 +12,7 @@
 ## 怎么玩到
 
 - **网页版**：<https://slothla.github.io/Wars-TBS/>。推送到 `main` 之后一两分钟自动更新，还是旧的就按 Ctrl+F5 强制刷新。
-- **不联网**：下载 `dist/wars-tbs.html`，双击就开。直接双击 `index.html` 打不开，浏览器不让本地网页这样读脚本。
+- **不联网**：下载 `index.html` 这一个文件，双击就开。
 
 **电脑**：左键点选，拖空地转视角，右键拖平移，滚轮缩放，右键点一下取消。方向键、回车、Esc 也行，N 下一队，Z 撤回，V 威胁范围，E 结束回合。
 **手机**：单指拖平移，双指捏缩放、拧转向、一起上下推调俯仰。从选中的部队身上按住拖出去，是自己画路线。
@@ -43,7 +43,8 @@
 ## 文件
 
 ```
-index.html style.css   网页
+index.html             玩家打开的页面，一个文件装着全部，npm run build 生成的
+dev.html style.css     改代码时用的页面，直接读 src/
 src/data/              数据表，改这里
 src/rules/             规则，不碰画面
 src/ai/                电脑对手
@@ -51,6 +52,5 @@ src/view/              3D 沙盘和交战分屏
 src/ui/                界面和操作
 src/audio.js           音效，全是现场合成的
 vendor/                three.js 0.188（MIT）、得意黑字体（OFL）
-dist/wars-tbs.html     单文件版
 tools/ tests/          打包、生成文档、机器人对打、调系数、测试
 ```

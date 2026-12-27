@@ -26,7 +26,7 @@ export const BASE = {
   greed: 0.722, foe: 0.708, done: 4.67, begin: 0.0741, grab: 1.48, slowly: 0.479,
   pull: 0.663, match: 0.62, least: 273, star: 0.00486, fix: 0.0699, door: 1107,
   foot: 1.35, more: 5.09, thrift: 0.562, need: 5.97, dish: 1.5, soak: 1.87, same: 1.3,
-  t_inf: 0.856, t_at: 0.442, t_recon: 0.507, t_arty: 2.2, t_tank: 5.88, t_flak: 2.39, t_sam: 0.737, t_mlrs: 0.899, t_heavy: 1.01, t_giant: 2.45, t_heli: 1.58, t_jet: 0.776, t_bomber: 0.971, t_ghost: 0.277, t_cruiser: 0.929, t_sub: 0.423, t_ship: 0.42, t_carrier: 0.677,
+  t_inf: 0.856, t_at: 0.442, t_recon: 0.507, t_arty: 2.5, t_tank: 5.88, t_flak: 2.39, t_sam: 0.737, t_mlrs: 3.4, t_heavy: 1.01, t_giant: 2.45, t_heli: 1.58, t_jet: 0.776, t_bomber: 0.971, t_ghost: 0.277, t_cruiser: 0.929, t_sub: 0.423, t_ship: 0.42, t_carrier: 0.677,
 };
 // 会用炮、几座厂一起算账之前的名将。“精锐”是拿它和老兵掺出来的，留着，免得低难度跟着变
 const PLAIN = {
@@ -82,13 +82,13 @@ export const WAYS = {
   liv: { fear: 0.51, brave: 0.76, aim: 0.88, focus: 0.84, kill: 1.49, take: 1.31, first: 1.73, gun: 0.8, greed: 0.91, pull: 0.62, fix: 1.49, star: 0.66, more: 0.66, need: 0.84, thrift: 0.89, soak: 1.29, t_at: 0.65, t_recon: 1.27, t_arty: 1.43, t_tank: 1.37, t_flak: 0.89, t_sam: 1.11, t_heavy: 0.53, t_giant: 1.33, t_heli: 1.55, t_jet: 0.81, t_bomber: 0.86, t_ghost: 0.56, t_cruiser: 0.72, t_sub: 1.28, t_ship: 1.08, t_carrier: 1.51 },
   dash: { fear: 0.75, focus: 0.85, kill: 0.91, take: 0.65, first: 1.11, gun: 0.79, greed: 0.52, pull: 0.8, foot: 1.17, more: 1.52, thrift: 1.33, soak: 1.18, t_inf: 0.68, t_at: 1.31, t_arty: 0.65, t_flak: 1.42, t_sam: 0.74, t_heavy: 1.85, t_giant: 0.9, t_heli: 0.62, t_jet: 1.15, t_bomber: 0.9, t_cruiser: 1.35, t_sub: 0.89, t_ship: 0.65, t_carrier: 0.69 },
   lucky: { fear: 0.9, aim: 0.8, focus: 0.75, kill: 1.19, first: 0.84, gun: 0.88, shy: 0.87, wall: 1.11, greed: 0.92, fix: 1.09, star: 0.89, more: 0.89, dish: 1.22, soak: 1.32, t_tank: 1.56, t_flak: 1.29, t_sam: 1.31, t_heavy: 1.51, t_giant: 1.51, t_heli: 0.91, t_ghost: 0.83, t_sub: 1.1, t_ship: 1.46, t_carrier: 0.91 },
-  heron: { aim: 0.78, focus: 1.48, kill: 0.78, take: 1.47, first: 0.9, gun: 0.87, shy: 0.85, wall: 0.92, pull: 0.86, fix: 0.5, foot: 0.75, more: 0.83, need: 0.87, thrift: 0.85, dish: 1.28, soak: 1.27, t_inf: 0.86, t_recon: 0.65, t_arty: 0.91, t_flak: 0.75, t_sam: 1.24, t_mlrs: 0.66, t_heavy: 1.48, t_giant: 1.22, t_heli: 0.9, t_jet: 1.49, t_bomber: 1.1, t_ghost: 1.13, t_cruiser: 1.15, t_sub: 0.7, t_carrier: 0.63 },
-  tide: { aim: 0.8, focus: 1.09, kill: 1.32, first: 1.64, gun: 0.81, shy: 1.08, wall: 0.86, greed: 0.9, pull: 0.92, fix: 1.28, star: 0.88, foot: 0.71, more: 0.78, need: 0.77, dish: 1.41, soak: 1.41, t_inf: 1.1, t_at: 1.09, t_recon: 1.09, t_arty: 0.68, t_tank: 0.84, t_flak: 1.11, t_mlrs: 1.44, t_jet: 1.59, t_bomber: 1.26, t_ghost: 0.76, t_cruiser: 0.69, t_carrier: 0.61 },
-  bjorn: { fear: 0.88, aim: 0.92, focus: 0.84, kill: 0.8, take: 0.72, first: 1.4, gun: 0.64, wall: 0.78, greed: 0.75, pull: 0.85, fix: 0.77, star: 1.19, foot: 0.54, more: 0.68, need: 1.29, soak: 1.33, t_recon: 1.31, t_arty: 0.81, t_tank: 1.17, t_mlrs: 1.11, t_heavy: 1.58, t_jet: 0.86, t_bomber: 0.92, t_ghost: 2.1, t_cruiser: 0.75, t_ship: 2.04 },
+  heron: { aim: 0.78, focus: 1.48, kill: 0.78, take: 1.47, first: 0.9, gun: 0.87, shy: 0.85, wall: 0.92, pull: 0.86, fix: 0.5, foot: 0.75, more: 0.83, need: 0.87, thrift: 0.85, dish: 1.28, soak: 1.27, t_inf: 0.86, t_recon: 0.65, t_flak: 0.75, t_sam: 1.24, t_heavy: 1.48, t_giant: 1.22, t_heli: 0.9, t_jet: 1.49, t_bomber: 1.1, t_ghost: 1.13, t_cruiser: 1.15, t_sub: 0.7, t_carrier: 0.63 },
+  tide: { aim: 0.8, focus: 1.09, kill: 1.32, first: 1.64, gun: 0.81, shy: 1.08, wall: 0.86, greed: 0.9, pull: 0.92, fix: 1.28, star: 0.88, foot: 0.71, more: 0.78, need: 0.77, dish: 1.41, soak: 1.41, t_inf: 1.1, t_at: 1.09, t_recon: 1.09, t_tank: 0.84, t_flak: 1.11, t_mlrs: 1.44, t_jet: 1.59, t_bomber: 1.26, t_ghost: 0.76, t_cruiser: 0.69, t_carrier: 0.61 },
+  bjorn: { fear: 0.88, aim: 0.92, focus: 0.84, kill: 0.8, take: 0.72, first: 1.4, gun: 0.64, wall: 0.78, greed: 0.75, pull: 0.85, fix: 0.77, star: 1.19, foot: 0.54, more: 0.68, need: 1.29, soak: 1.33, t_recon: 1.31, t_tank: 1.17, t_mlrs: 1.11, t_heavy: 1.58, t_jet: 0.86, t_bomber: 0.92, t_ghost: 2.1, t_cruiser: 0.75, t_ship: 2.04 },
   mil: { fear: 0.79, brave: 0.82, aim: 0.69, focus: 1.64, kill: 1.32, take: 0.64, first: 0.79, gun: 0.55, shy: 0.8, greed: 0.69, foot: 0.69, more: 0.77, need: 0.81, dish: 0.72, soak: 0.58, t_inf: 1.32, t_at: 1.71, t_arty: 1.25, t_flak: 1.45, t_mlrs: 1.21, t_heavy: 1.33, t_heli: 1.13, t_jet: 1.23, t_bomber: 0.69, t_cruiser: 0.8, t_sub: 1.16, t_ship: 0.56, t_carrier: 1.61 },
   reynard: { fear: 0.77, brave: 0.87, aim: 0.83, kill: 1.15, take: 1.18, first: 0.78, shy: 1.08, wall: 0.8, greed: 0.87, pull: 0.59, fix: 0.54, star: 0.88, foot: 0.79, more: 1.11, need: 0.72, soak: 0.92, t_inf: 1.2, t_recon: 1.17, t_tank: 0.6, t_flak: 0.87, t_sam: 0.84, t_heavy: 0.78, t_giant: 1.37, t_jet: 1.1, t_bomber: 1.2, t_ghost: 0.74, t_cruiser: 1.17, t_sub: 1.24, t_ship: 0.51, t_carrier: 0.74 },
-  tag: { fear: 0.89, brave: 1.1, focus: 1.25, kill: 1.28, first: 0.72, gun: 1.12, wall: 0.64, greed: 0.85, pull: 0.82, fix: 1.17, more: 1.52, need: 1.27, dish: 1.45, soak: 1.43, t_inf: 1.53, t_at: 1.92, t_arty: 0.88, t_tank: 0.79, t_flak: 1.35, t_sam: 1.5, t_mlrs: 0.78, t_heavy: 1.21, t_giant: 1.3, t_heli: 1.35, t_jet: 1.54, t_bomber: 1.24, t_ghost: 0.66, t_cruiser: 1.63, t_sub: 0.77, t_ship: 1.32, t_carrier: 0.85 },
-  echo: { fear: 0.91, aim: 1.16, focus: 1.1, kill: 1.11, first: 0.79, gun: 0.85, wall: 1.25, greed: 0.76, pull: 0.75, fix: 0.9, foot: 1.09, more: 1.17, soak: 1.3, t_inf: 0.61, t_at: 1.19, t_recon: 0.69, t_arty: 0.62, t_tank: 0.85, t_flak: 1.11, t_sam: 1.12, t_heavy: 0.91, t_heli: 0.8, t_jet: 0.72, t_ghost: 0.66, t_cruiser: 1.41, t_sub: 0.86, t_ship: 1.24 },
+  tag: { fear: 0.89, brave: 1.1, focus: 1.25, kill: 1.28, first: 0.72, gun: 1.12, wall: 0.64, greed: 0.85, pull: 0.82, fix: 1.17, more: 1.52, need: 1.27, dish: 1.45, soak: 1.43, t_inf: 1.53, t_at: 1.92, t_tank: 0.79, t_flak: 1.35, t_sam: 1.5, t_heavy: 1.21, t_giant: 1.3, t_heli: 1.35, t_jet: 1.54, t_bomber: 1.24, t_ghost: 0.66, t_cruiser: 1.63, t_sub: 0.77, t_ship: 1.32, t_carrier: 0.85 },
+  echo: { fear: 0.91, aim: 1.16, focus: 1.1, kill: 1.11, first: 0.79, gun: 0.85, wall: 1.25, greed: 0.76, pull: 0.75, fix: 0.9, foot: 1.09, more: 1.17, soak: 1.3, t_inf: 0.61, t_at: 1.19, t_recon: 0.69, t_tank: 0.85, t_flak: 1.11, t_sam: 1.12, t_heavy: 0.91, t_heli: 0.8, t_jet: 0.72, t_ghost: 0.66, t_cruiser: 1.41, t_sub: 0.86, t_ship: 1.24 },
 };
 // 名将和噩梦的脾气 = 底子 × 这个指挥官的打法 × 临时改的几样。style 里 cast、buy、patience 是直接给的，别的都是倍数；raw 是整套直接给，练系数用
 const FLAT = new Set(['cast', 'buy', 'patience']), tuned = new WeakMap(), plain = {};
@@ -219,6 +219,9 @@ class Mind {
       }
       if (!any) this.stuck.add(u);
     }
+    // 隔着水、谁也走不过去的据点。有空运输车又没人困着的话，挑离车最近、手头没在占楼的步兵去坐，不然车买来只会空着乱飞
+    this.isles = new Set(this.P.gun ? targets.filter(c => !foot.some(u => far(g, u.k.walk, c)[u.c] < 999)) : []);
+    if (this.isles.size) { let left = this.isles.size - this.stuck.size; for (const car of this.mine) if (car.k.carry && car.load && ['lift', 'barge'].includes(car.k.id)) { if (car.load.length) { left--; continue; } if (left <= 0 || this.stuck.size) continue; let best = null; for (const u of foot) { if (this.stuck.has(u) || g.cap[u.c] || targets.includes(u.c) || !car.k.carry.who.includes(u.k.id)) continue; const d = G.dist(u.c, car.c); if (!best || d < best[0]) best = [d, u]; } if (best && best[0] <= 8) { this.stuck.add(best[1]); left--; } } }
     pairs.sort((a, b) => b[0] - a[0]);
     const taken = new Set(), set = new Set();
     for (const [v, u, c] of pairs) if (!taken.has(c) && !set.has(u)) { taken.add(c); set.add(u); goals.set(u, [[c, this.propValue(c), 0]]); }
@@ -480,13 +483,13 @@ function* ferry(m, my) {
 // 把 x 放在 s，它接下来有没有事干
 function landing(m, x, s) {
   const g = m.g; let best = 0;
-  for (const c of m.targets) { if (!x.k.foot) break; const d = far(g, x.k.walk, c)[s], o = g.grid[c]; if (d >= 999 || (o && o.p === m.me.i && o.k.foot)) continue; best = Math.max(best, m.propValue(c) * 0.8 ** (d / x.k.move)); }
+  for (const c of m.isles.size ? m.isles : m.targets) { if (!x.k.foot) break; const d = far(g, x.k.walk, c)[s], o = g.grid[c]; if (d >= 999 || (o && o.p === m.me.i && o.k.foot)) continue; best = Math.max(best, m.propValue(c) * 0.8 ** (d / x.k.move)); }
   if (!x.k.foot) for (const e of m.foe) { const d = far(g, x.k.walk, e.c)[s]; if (d < 999) best = Math.max(best, m.match(Object.assign({}, x, { c: s }), e) * 0.8 ** (d / x.k.move)); }
   return best - m.risk(x, s) * x.k.cost;
 }
 function heading(m, car) {
   const g = m.g, G = g.geo, out = new Float32Array(G.n).fill(99), x = car.load[0];
-  for (const c of m.targets) {
+  for (const c of m.isles.size && x.k.foot ? m.isles : m.targets) {
     const o = g.grid[c]; if (o && o.p === m.me.i) continue;
     const back = far(g, x.k.walk, c), bonus = m.propValue(c) / 9000;
     for (let s = 0; s < G.n; s++) if (back[s] <= 6 && stepCost(car.k.walk, g.t[s]) && stepCost(x.k.walk, g.t[s])) { const d = far(g, car.k.walk, s), k = back[s] / x.k.move * 1.5 - bonus; for (let q = 0; q < G.n; q++) { const v = d[q] / car.k.move + k; if (v < out[q]) out[q] = v; } }

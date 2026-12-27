@@ -5,6 +5,8 @@ import { view, sees } from '../rules/sight.js';
 export const S = { g: null, tape: null, past: [], board: null, duel: null, me: 0, watch: false, mode: 'title', sel: null, run: 0, danger: false, low: new Map(), known: [], fast: false };
 const KEY = 'wars-tbs', store = { get(k) { try { return JSON.parse(localStorage.getItem(`${KEY}/${k}`)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(`${KEY}/${k}`) : localStorage.setItem(`${KEY}/${k}`, JSON.stringify(v)); } catch { /* 浏览器不让存就算了，这局照样能玩 */ } } };
 
+// 打包的时间，npm run build 写进去的。直接读 src/ 的开发页没有
+export const BUILD = globalThis.WARS_BUILD ?? '';
 export const opt = { duel: 'mine', speed: 1, sound: true, volume: 0.5, night: null, drag: 'auto', setup: null, ...store.get('opt') };
 export const keepOpt = () => store.set('opt', opt);
 export const isNight = () => opt.night ?? matchMedia('(prefers-color-scheme: dark)').matches;

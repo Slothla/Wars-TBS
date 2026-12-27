@@ -4,7 +4,7 @@
 - 三层分开：`src/rules/` 和 `src/ai/` 不准碰 DOM、真实时间和 `Math.random()`，随机一律用 `rules/board.js` 的 `rand(g)`。同一个局面下同样的命令，结果必须一样，测试会查。`src/view/` 只读局面，不改规则。
 - 改局面只有一个入口：`play(g, 命令)`，它返回一串“发生了什么”，界面照着播。加新动作就是：规则里处理命令、推一个事件，`src/ui/show.js` 里演它，`src/ui/play.js` 里给按钮，`src/ai/brain.js` 里教对手用。
 - 兵种永远全阵营一样，差别只放在指挥官里。这是作者定的底线。
-- 没有构建步骤，`index.html` 直接读 `src/`。不要引入框架。`dist/` 是 `npm run build` 生成的，不要手改。
+- 开发时打开 `dev.html`，它直接读 `src/`，不用构建，不要引入框架。玩家打开的 `index.html` 是 `npm run build` 把 `dev.html`、样式、`src/`、字体打成的一个文件，不要手改；改完代码不跑构建，线上就还是旧的。别改回让玩家直接读 `src/`：几十个小文件各自缓存，刷新会新旧混用，真出过一局打到一半对手换了版本。
 - 改了 `src/data/`，跑 `node tools/docs.mjs`。动了强弱，再跑 `node tools/arena.mjs co` 和 `node tools/arena.mjs level`：指挥官胜率大致在四成到六成，难度要拉得开。动了地图跑 `node tools/arena.mjs map 40`，先手赢得太多就改那张图的 `extra`。
 - 动了 `src/ai/brain.js` 里的打分方式，系数要重新练：`node tools/tune.mjs 分钟数 结果文件`，再把结果抄回 `BASE`；然后 `node tools/tune.mjs co 330 结果文件`，抄回 `WAYS`。练完看一眼它造不造炮：自己跟自己打的时候两边都不摆炮阵，练久了会把炮练没，所以 `t_arty`、`leash`、`herd`、`same` 是定死不练的。老兵和精锐用的是 `GREEN`、`PLAIN` 两套旧系数，别跟着改。
 - 噩梦在 `src/ai/ahead.js`，一回合要在脑子里打一百来局，`think` 跑近千遍，`brain.js` 慢一点它就慢几百点。只为提速改 `brain.js`，前后各跑一遍 `node tools/same.mjs`，指纹得一样。推演不准偷看骰子、看不见的敌人和战雾里对面的钱，测试会查。

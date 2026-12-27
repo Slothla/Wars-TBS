@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>沙盘战争</title>
+<meta name="claude:search" content="3D 方格回合制战棋小游戏，类似高级战争：占领城市、造坦克飞机军舰、指挥官开大招，和电脑对手或朋友对战。沙盘微缩模型风格，可以拖动转视角和缩放，交战时左右分屏播放动画。Turn-based tactics, wargame, SRPG.">
+<meta name="description" content="3D 沙盘回合制战棋：兵种全员公平，差别只在指挥官">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 3h20l-6 26H3z' fill='%23d9473a'/%3E%3Cpath d='M12 20h11v3H11zM13 15h8l1 4h-10zM20 12h7l-.5 2h-7z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" data-screen="title">
+  <canvas id="view" aria-label="沙盘，拖动可以移动和转动视角"></canvas>
+  <div id="pops" aria-hidden="true"></div>
+  <div id="top"><div id="plates"></div><div id="day"></div></div>
+  <div id="foot"><div id="card" hidden></div><div id="acts" hidden></div><div id="odds" hidden></div><div id="cmds"></div></div>
+  <div id="duel" hidden></div>
+  <div id="banner" hidden></div>
+  <div id="cutin" hidden></div>
+  <p id="toast" role="status" hidden></p>
+  <div id="title" hidden></div>
+  <div id="end" hidden></div>
+  <div id="sheet" hidden></div>
+  <div id="curtain" hidden></div>
+  <p id="boot">正在摆沙盘…</p>
+</div>
+<noscript>这个游戏需要打开 JavaScript。</noscript>
+<script type="module" src="src/ui/app.js"></script>
+</body>
+</html>

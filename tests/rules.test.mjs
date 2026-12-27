@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { newGame, dump, load, clone, ten, stars, starsNeeded, powersReady, priceOf, menuAt, make, put, holds, incomeOf } from '../src/rules/game.js';
 import { play, begin, dropSpots } from '../src/rules/play.js';
 import { reach, pathTo, stopAt, moveOf, supply } from '../src/rules/move.js';
@@ -239,12 +240,23 @@ test('棋谱：一边下一边记，压成一串字再读回来，照着走一�
   }
 });
 
-test('断峡以前不送兵：那时候的棋谱没写送了谁，照样走得回来；现在的写明了', async () => {
+test('断峡以前不送兵，海湾送的位置也挪过：那时候的棋谱没写送了谁，照样走得回来；现在的写明了', async () => {
   const setup = { map: 'gorge', fog: false, funds: 0, gift: true, seed: 5, seats: [{ cos: ['mil'], ai: null }, { cos: ['liv'], ai: 'hard' }] }, count = t => replay(t).units.filter(u => u.p === 1).length, now = newTape(setup), { extra, ...old } = now;
+  const bay = newTape({ ...setup, map: 'bay' }), { extra: _, ...oldBay } = bay, spot = t => { const u = replay(t).units.filter(x => x.p === 1).at(-1); return [u.c % 18, (u.c / 18) | 0]; }; assert.deepEqual(spot(oldBay), [13, 13]); assert.deepEqual(spot(bay), [17, 13]);
   assert.equal(extra.length, 1); assert.equal(count(now), 2); assert.equal(count(old), 1); assert.equal(count(await fromText(await toText(now))), 2);
 });
 
 test('会用炮：对面有重坦，手里有钱，名将舍得造炮；炮不往敌人够得着的地方站', () => {
   const g = newGame({ map: MAPS.find(m => m.id === 'gorge'), seats: [{ cos: ['mil'] }, { cos: ['bjorn'] }], seed: 11 }); begin(g); let guns = 0; while (g.day < 16 && !g.over) { const w = g.turn; for (const c of think(g, 'hard')) { if (c.do === 'make' && ['arty', 'mlrs'].includes(c.kind)) guns++; play(g, c); if (g.over || g.turn !== w) break; } }
   assert.ok(guns >= 3, `半个月只造了 ${guns} 门`);
+});
+
+test('玩家打开的是打包好的一个文件：不再去拿 src/ 里的零碎，也没忘了重新打包', () => {
+  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8'); assert.ok(page.includes('WARS_WORKER') && page.includes('WARS_BUILD')); assert.ok(!/<script[^>]+src=|<link[^>]+stylesheet/.test(page));
+  for (const m of MAPS) assert.ok(page.includes(m.say), m.name); for (const c of COS) assert.ok(page.includes(c.p2.say), c.name);
+});
+
+test('海湾的运输机不空着乱飞：买来就去接人，再往没人占的岛上送', () => {
+  const g = newGame({ map: MAPS.find(m => m.id === 'bay'), seats: [{ cos: ['tide'] }, { cos: ['bjorn'] }], seed: 4 }); begin(g); let rides = 0; while (g.day < 13 && !g.over) { const w = g.turn; for (const c of think(g, 'hard')) { if (c.then === 'load') rides++; play(g, c); if (g.over || g.turn !== w) break; } }
+  const planes = g.units.filter(u => u.k.id === 'lift').length; assert.ok(!planes || rides >= 2, `${planes} 架运输机只拉过 ${rides} 趟`);
 });
