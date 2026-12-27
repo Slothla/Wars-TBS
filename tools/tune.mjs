@@ -5,7 +5,8 @@
 // 几条不让它动：same 一松，它就只造一种兵；t_arty、leash、herd 是会不会用炮的开关，练的时候两边都不摆炮阵，它看不出好处，会偷偷往零挪。
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { MAPS } from '../src/data/maps.js';
-import { COS } from '../src/data/cos.js';
+import { COS, CO } from '../src/data/cos.js';
+import { U } from '../src/data/units.js';
 import { BASE, WAYS, think } from '../src/ai/brain.js';
 import { newGame, armyValue, incomeOf } from '../src/rules/game.js';
 import { begin, play } from '../src/rules/play.js';
@@ -29,7 +30,7 @@ if (!co) {
   }
   writeFileSync(file, JSON.stringify(at)); console.log(at.n, JSON.stringify(at.P));
 } else for (const id of who.length ? who : ids) {
-  const keys = ['fear', 'brave', 'aim', 'focus', 'kill', 'take', 'first', 'gun', 'shy', 'wall', 'greed', 'pull', 'fix', 'star', 'foot', 'more', 'need', 'thrift', 'dish', 'soak', ...Object.keys(BASE).filter(k => k.startsWith('t_'))], W = keys.map(k => Math.log(WAYS[id]?.[k] ?? 1));
+  const keys = ['fear', 'brave', 'aim', 'focus', 'kill', 'take', 'first', 'gun', 'shy', 'wall', 'greed', 'pull', 'fix', 'star', 'foot', 'more', 'need', 'thrift', 'dish', 'soak', ...(CO[id].rush?.(0, U.heli) ? ['dart'] : []), ...Object.keys(BASE).filter(k => k.startsWith('t_'))], W = keys.map(k => Math.log(WAYS[id]?.[k] ?? 1));
   for (let n = 0; n < +much; n++) {
     const rate = 0.07 / (1 + n / 200) ** 0.6, way = keys.map(() => (rnd() < 0.5 ? -1 : 1)), bent = d => { const P = { ...BASE }; keys.forEach((k, i) => { P[k] *= Math.exp(W[i] + d * 0.2 * way[i]); }); return { raw: P }; };
     const map = pick(maps), foe = pick(ids), sd = Math.floor(rnd() * 1e9), limit = days(), me = rnd() < 0.5 ? 0 : 1, one = P => match(map, me ? [foe, id] : [id, foe], me ? [of(foe), P] : [P, of(foe)], me, sd, limit, false), r = (one(bent(1)) - one(bent(-1))) / 2;
