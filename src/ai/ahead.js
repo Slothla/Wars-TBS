@@ -20,11 +20,11 @@ import { think, share } from './brain.js';
 
 const DARE = 0.35, DAYS = 5, EVEN = 22000;                                    // 往后打几天；没打完的按家底折成赢面，差两万二折成七成三，这是数了三百多局名将互打得来的
 // 一轮一轮淘汰：walks 挑走法，buys 挑买法，[这轮打完留几种, 每种打几遍]；loose 是另外随手抖几种打法。
-// 大图打一遍要好几倍的时间，得少打几遍，但别省过头：大平原上每种只打一两遍的那版，拿一局真人棋谱考，比打够遍数的差十几个点
+// 大图打一遍要好几倍的时间，得少打几遍，但别省过头：大平原上每种只打一两遍的那版，拿一局真人棋谱考，比打够遍数的差十几个点。
+// 也别再往上加：一回合一百来局就够凶了，加到三百局只多两三个点，人等得久，还几乎没了容错
 const FULL = { loose: 12, walks: [[6, 2], [3, 4], [2, 6], [1, 8]], buys: [[4, 2], [2, 4], [1, 6]] };
-const RICH = { loose: 24, walks: [[10, 3], [4, 6], [2, 10], [1, 16]], buys: [[6, 4], [3, 8], [1, 12]] };      // 开局兵少，打一遍快得很，多打一两倍也不用等。拿真人棋谱开局的 42 个局面考，走完一回合的赢面多 2.7 个点（误差 2.1），好处不大但几乎白来；再翻倍只多半个点，就算了
 const BIG = { loose: 8, walks: [[6, 2], [3, 3], [1, 4]], buys: [[4, 1], [2, 3], [1, 3]] }, FOUR = { loose: 6, walks: [[4, 2], [2, 2], [1, 2]], buys: [[3, 1], [1, 2]] };
-const effort = g => { const big = g.geo.n * g.units.length; return g.players.length > 2 ? FOUR : big > 12000 ? BIG : big < 3000 ? RICH : FULL; };
+const effort = g => { const big = g.geo.n * g.units.length; return g.players.length > 2 ? FOUR : big > 12000 ? BIG : FULL; };
 
 // 几种打法，都是在名将的脾气上改一两样：照常、胆大、不要命、缩着、护着贵家伙、抢地盘、盯着打死、去堵门
 const STYLES = [{}, { fear: 0.5 }, { fear: 0.2 }, { fear: 1.8 }, { cage: 5 }, { greed: 1.9 }, { kill: 3.3, focus: 2.2 }, { door: 6 }, { gun: 2, shy: 0.5 }, { shy: 2.5, wall: 2 }];
