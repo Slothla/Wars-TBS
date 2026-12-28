@@ -71,7 +71,7 @@ export function fetchArt(g) { for (const p of g.players) for (const s of p.cos) 
 export async function cutin(e) {
   const c = CO[e.co], big = e.lv === 2, power = big ? c.p2 : c.p1; if (S.fast || S.demo) return; const n = paintArmy($('cutin'), e.p), art = big && arts.get(e.co)?.ok ? arts.get(e.co).im : null;
   const words = [el('span', { class: 'line' }, `“${big ? c.lines.p2 : c.lines.p1}”`), el('b', {}, power.name), el('span', { class: 'eff' }, power.say)];
-  n.className = art ? 'ult' : ''; n.replaceChildren(...(art ? [el('div', { class: 'stage' }, art), el('div', { class: 'words' }, el('div', {}, words))] : [el('div', { class: 'band' }, face(e.co, e.p, 'huge'), el('div', {}, words))]));
+  n.className = art ? `ult ${c.side ?? ''}` : ''; n.replaceChildren(...(art ? [el('div', { class: 'stage' }, art), el('div', { class: 'words' }, el('div', {}, words))] : [el('div', { class: 'band' }, face(e.co, e.p, 'huge'), el('div', {}, words))]));
   n.hidden = false; n.classList.remove('run'); void n.offsetWidth; n.classList.add('run'); await hold(art ? 2700 : 2300); n.hidden = true;
 }
 // 界面盖住了多少，镜头就往空的地方居中。手机上连信息卡的位置一起留

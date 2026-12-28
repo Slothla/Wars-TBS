@@ -29,16 +29,18 @@ function tally(g) {
 
 // 算不算靠水：格子挨着水，或者赶上他涨潮的日子。day 不给就是今天，对手估明天要挨多少的时候会给明天
 const soaked = (g, co, c, day) => g.wet[c] || !!co.tide?.(day);
+// 除了开火的 u 自己，敌人那格 c 旁边还有没有自己人
+const spotted = (g, u, c) => g.geo.nb[c].some(n => g.grid[n] && g.grid[n] !== u && g.players[g.grid[n].p].team === g.players[u.p].team);
 // 攻击百分比、防御百分比（防御里没算地形星）
 export function atkOf(g, u, foe, uc, fc, { back = false, run = 0, day = g.day } = {}) {
   const p = g.players[u.p], co = coOf(p);
   let n = 100 + tally(g).tower[u.p] * TOWER_ATK + (p.pow ? POWER_BONUS : 0);
-  if (co.atk) n += co.atk({ u, foe, lv: p.pow, back, run, wet: soaked(g, co, uc, day), hold: tally(g).all[u.p], by: u.k.indirect && !!foe && g.geo.nb[fc].some(c => g.grid[c] && g.grid[c] !== u && g.players[g.grid[c].p].team === p.team) });
+  if (co.atk) n += co.atk({ u, foe, lv: p.pow, back, run, wet: soaked(g, co, uc, day), hold: tally(g).all[u.p], by: !!foe && spotted(g, u, fc) });
   return n;
 }
-export function defOf(g, u, uc, day = g.day) {
+export function defOf(g, u, uc, day = g.day, less = 0) {
   const p = g.players[u.p], co = coOf(p);
-  return 100 + (p.pow ? POWER_BONUS : 0) + (co.def ? co.def({ u, lv: p.pow, wet: soaked(g, co, uc, day), star: starsAt(g, u, uc) }) : 0);
+  return 100 + (p.pow ? POWER_BONUS : 0) + (co.def ? co.def({ u, lv: p.pow, wet: soaked(g, co, uc, day), star: Math.max(0, starsAt(g, u, uc) - less) }) : 0);
 }
 export const starsAt = (g, u, c) => (u.k.kind === 'air' ? 0 : terrain(g, c).star);
 // 这一下的运气最少多少、最多多少
@@ -48,13 +50,15 @@ export const critOf = (g, u) => { const p = g.players[u.p]; return coOf(p).crit?
 // 摊平了算，一下平均多打几点。对手估计要挨多少的时候用
 export const midLuck = (g, u) => { const [a, b] = luckOf(g, u), [rate, more] = critOf(g, u); return (a + b) / 2 + rate * more; };
 
+// a 打站在 bc 的敌人，对方脚下的防御星少算几颗（米尔）
+const pierceOf = (g, a, bc, back) => { const p = g.players[a.p], co = coOf(p); return !back && co.pierce ? co.pierce({ u: a, lv: p.pow, by: spotted(g, a, bc) }) : 0; };
 // 这一下带几点真伤
 export const pureOf = (g, a, b, back = false) => { const p = g.players[a.p]; return coOf(p).pure?.({ u: a, foe: b, lv: p.pow, back }) ?? 0; };
 // a 在 ac 打站在 bc 的 b。opt: hpA hpB luck crit back run day
 export function hurt(g, a, b, ac, bc, { hpA = a.hp, hpB = b.hp, luck = 0, crit = false, back = false, run = 0, day = g.day } = {}) {
   const w = weapon(a, b); if (!w || hpA <= 0) return 0;
   const base = (w === 'main' ? MAIN : SIDE)[a.k.i][b.k.i];
-  const soak = 200 - defOf(g, b, bc, day) - starsAt(g, b, bc) * ten(hpB);
+  const less = pierceOf(g, a, bc, back), soak = 200 - defOf(g, b, bc, day, less) - Math.max(0, starsAt(g, b, bc) - less) * ten(hpB);
   let n = (base * atkOf(g, a, b, ac, bc, { back, run, day }) / 100 + luck + (crit ? critOf(g, a)[1] : 0)) * ten(hpA) / 10 * Math.max(0, soak) / 100;
   n = Math.min(hpB, Math.floor(n) + pureOf(g, a, b, back));
   if (n >= hpB && coOf(g.players[b.p]).floor?.({ hp: hpB }) && hpB > 1) n = hpB - 1;
@@ -65,12 +69,12 @@ const answers = (g, a, b, ac, bc) => !!b.k.range && b.k.range[0] === 1 && g.geo.
 const muted = (g, a, b) => { const p = g.players[a.p]; return !!coOf(p).mute?.(b, p.pow); };
 const strikesFirst = (g, a, b, ac, bc) => { const p = g.players[b.p]; return !!coOf(p).first?.(p.pow) && answers(g, a, b, ac, bc) && !muted(g, a, b); };
 
-// 开打前给人看的预测：每一下最少多少最多多少。暴击不混进去，另外标：crit 是概率，big 是真暴击了打多少
+// 开打前给人看的预测：每一下最少多少最多多少，bare 是对方的防御星被看穿几颗。暴击不混进去，另外标：crit 是概率，big 是真暴击了打多少
 export function forecast(g, a, b, ac = a.c) {
   const bc = b.c, run = g.geo.dist(a.c, ac), first = strikesFirst(g, a, b, ac, bc), can = answers(g, a, b, ac, bc) && !muted(g, a, b);
   // 一下最少、最多打多少：剩血最少的时候配最差的运气，剩血最多配最好的
   const swing = (hp, back, crit) => { const [x, y, xc, yc] = back ? [b, a, bc, ac] : [a, b, ac, bc]; return luckOf(g, x).map((luck, i) => (hp[i] > 0 ? hurt(g, x, y, xc, yc, { hpA: hp[i], luck, crit, back, run: back ? 0 : run }) : 0)); };
-  const out = { first, crit: critOf(g, a)[0], critBack: critOf(g, b)[0], way: weapon(a, b), wayBack: can ? weapon(b, a) : null, pure: pureOf(g, a, b) / 10 }; let mine = [a.hp, a.hp], theirs = [b.hp, b.hp];
+  const out = { first, crit: critOf(g, a)[0], critBack: critOf(g, b)[0], way: weapon(a, b), wayBack: can ? weapon(b, a) : null, pure: pureOf(g, a, b) / 10, bare: Math.min(starsAt(g, b, bc), pierceOf(g, a, bc, false)) }; let mine = [a.hp, a.hp], theirs = [b.hp, b.hp];
   if (first) { out.back = swing(theirs, true); mine = [a.hp - out.back[1], a.hp - out.back[0]]; }
   out.hit = swing(mine, false);
   if (!first) { theirs = [b.hp - out.hit[1], b.hp - out.hit[0]]; out.back = can ? swing(theirs, true) : null; }

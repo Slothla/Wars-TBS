@@ -179,6 +179,7 @@ const acts = (g, ev) => ({
   heal: (p, n) => { const list = []; for (const u of g.units) if (u.p === p.i && u.hp < 100) { const was = u.hp; u.hp = Math.min(100, ten(u.hp) * 10 + n); list.push({ u: u.id, was, hp: u.hp }); } if (list.length) ev.push({ t: 'heal', list }); },
   refill: p => { const list = g.units.filter(u => u.p === p.i && refill(u)).map(u => u.id); if (list.length) ev.push({ t: 'feed', u: list }); },
   ready: (p, who) => { const list = g.units.filter(u => u.p === p.i && u.done && !u.fresh && who(u)); list.forEach(u => { u.done = false; }); if (list.length) ev.push({ t: 'ready', u: list.map(u => u.id) }); },
+  drain: (p, keep) => { const list = g.units.filter(u => g.players[u.p].team !== p.team && u.fuel > 0); for (const u of list) u.fuel = Math.floor(u.fuel * keep); if (list.length) ev.push({ t: 'drain', p: p.i, u: list.map(u => u.id) }); },
   slow: (p, n) => { for (const q of g.players) if (q.team !== p.team && !q.out) q.slow = n; ev.push({ t: 'slow', p: p.i, n }); },
   pay: (p, n, why) => { if (n > 0) { p.funds += n; ev.push({ t: 'pay', p: p.i, n, why }); } },
 });

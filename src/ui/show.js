@@ -78,7 +78,8 @@ async function run(evs, g) {
     else if (e.t === 'ready') e.u.forEach(id => { const x = g.by.get(id); if (x && b.get(id)) { b.glow(x.c, '#f0b429'); label(id, x.hp); } });
     else if (e.t === 'again') { if (b.get(e.u)) { pop(b.get(e.u).cell, '再动一次', 'good'); sound('ready'); } }
     else if (e.t === 'swap') say(`${ARMIES[e.p].name}换人，${CO[e.co].name}上场`);
-    else if (e.t === 'slow') say(`${ARMIES[e.p].name}的潮水漫上来了，敌方下回合移动 -${e.n}`, 2600);
+    else if (e.t === 'drain') { const list = e.u.filter(id => b.get(id) && g.by.get(id)?.k.burn && (friend(b.get(id).p) || visible(b.get(id).cell))); sound('splash'); list.slice(0, 12).forEach(id => pop(b.get(id).cell, '油剩一半', 'bad', 1500)); if (list.length) await b.pause(0.5); }      // 只在飞机和船头上说，地面部队没油也就是趴窝
+    else if (e.t === 'slow') say(`${ARMIES[e.p].name}的潮水漫上来了，敌方燃油剩一半，下回合移动 -${e.n}`, 2600);
     else if (e.t === 'pay') { if (e.c === undefined) { if (friend(e.p)) say(`${e.why}到账 ¥${e.n}`); } else if (friend(e.p) || visible(e.c)) { if (friend(e.p)) sound('coin'); pop(e.c, `${e.why} +¥${e.n}`, 'good'); await b.pause(0.25); } }
     else if (e.t === 'turn') { S.sel = null; settle(); refresh(); if (!S.demo) { const p = g.players[e.p]; if (friend(e.p)) sound('turn'); await banner(`第 ${e.day} 天`, `${ARMIES[e.p].name} ${CO[p.cos[p.on].id].name}${highTide(g, e.day) ? '，涨潮' : ''}`, e.p); } }
     else if (e.t === 'income') { if (friend(e.p) && !S.demo) sound('coin'); }
