@@ -74,7 +74,12 @@ export function setup() {
     $('sheet').querySelector('.maps').scrollLeft = scroll; $('sheet').querySelector('.body').scrollTop = top;
   }; draw(); const row = $('sheet').querySelector('.maps'), on = row.querySelector('[aria-pressed=true]'), a = row.getBoundingClientRect(), b = on.getBoundingClientRect(); row.scrollLeft += b.left + b.width / 2 - a.left - a.width / 2;   // 只滚这一条，scrollIntoView 会连整页一起推歪
 }
-const bio = (c, p) => paintArmy(el('div', { class: 'bio' }, face(c.id, p, 'huge'), el('div', {}, el('h3', {}, c.name, el('small', {}, c.en)), el('p', {}, `${c.from}。${c.bio}`)), el('dl', {}, el('dt', {}, c.day.name), el('dd', {}, c.day.say), el('dt', {}, el('span', { html: starSvg(1) + c.p1.star }), c.p1.name), el('dd', {}, c.p1.say), el('dt', {}, el('span', { html: starSvg(1) + c.p2.star }), c.p2.name), el('dd', {}, c.p2.say))), p);
+// 三样能力。图鉴、选人、看对手，写的都是这一份
+const skills = c => el('dl', {}, el('dt', {}, c.day.name), el('dd', {}, c.day.say), el('dt', {}, el('span', { html: starSvg(1) + c.p1.star }), c.p1.name), el('dd', {}, c.p1.say), el('dt', {}, el('span', { html: starSvg(1) + c.p2.star }), c.p2.name), el('dd', {}, c.p2.say));
+// 图鉴里的立绘卡：整张人站在自家颜色的色带前面，跟开大招同一个样子，只是不动
+const HOMES = ['绯隼军团', '苍鲸舰队', '森熊重工', '金狐商会'], home = c => HOMES.indexOf(c.from);
+const pin = (c, more) => [el('span', { class: 'show' }, el('span', { class: 'stage' }, c.art ? el('img', { src: c.art, alt: c.name, decoding: 'async' }) : face(c.id, home(c), 'huge'))), el('span', { class: 'tag' }, el('b', {}, c.name, more ? el('i', {}, c.en) : null), el('small', {}, c.from))];
+const bio = (c, p) => paintArmy(el('div', { class: 'bio' }, face(c.id, p, 'huge'), el('div', {}, el('h3', {}, c.name, el('small', {}, c.en)), el('p', {}, `${c.from}。${c.bio}`)), skills(c)), p);
 function pickCo(now, p, done, cancel) {
   let at = now; const draw = () => sheet('选指挥官', el('div', { class: 'copick' }, paintArmy(el('div', { class: 'grid' }, COS.map(c => el('button', { 'aria-pressed': String(c.id === at), onclick: () => { sound('tap'); at = c.id; draw(); } }, face(c.id, p), el('b', {}, c.name)))), p), bio(CO[at], p)), { wide: true, close: false, foot: [el('button', { class: 'btn', onclick: cancel }, '返回'), paintArmy(el('button', { class: 'btn main', onclick: () => { sound('pick'); done(at); } }, `就${CO[at].name}了`), p)] }); draw();
 }
@@ -112,12 +117,17 @@ const HELP = [
   ['手机操作', ['单指拖平移，双指捏缩放、拧转向、一起上下推调俯仰。', '想自己定走哪条路：从选中的部队身上按住，一路划过去再松手。']],
   ['手快的人看这里', ['点自己的哪一队，就是选哪一队，不会顺手合流。要合流，按多出来的那个“合进来”（手机在底下，电脑在它脚边），或者按住它拖到同类身上。', '在落点上再点一下，等于做那件最该做的事：楼上是占领，空地是待命。', '点敌人会自动挑一格站，蓝格子也打得着它，点哪格换哪格。', '走错、占错、合错都能撤回，开过火的不行。']],
 ];
+// 一个指挥官的整页：大立绘、能力、台词，能一个一个往下翻
+export function person(id) {
+  sound('tap'); const i = COS.findIndex(c => c.id === id), c = COS[i], go = n => () => person(COS[(i + n + COS.length) % COS.length].id), L = c.lines;
+  sheet(c.name, el('div', { class: 'person' }, paintArmy(el('div', { class: 'one' }, pin(c, true)), home(c)), el('div', { class: 'bio' }, el('p', { class: 'who' }, c.bio), skills(c), el('dl', { class: 'says' }, [['开局', L.open], ['小招', L.p1], ['大招', L.p2], ['赢了', L.win], ['输了', L.lose]].map(([k, v]) => [el('dt', {}, k), el('dd', {}, `“${v}”`)])))), { wide: true, foot: [el('button', { class: 'btn', onclick: () => pedia('co') }, '回图鉴'), el('button', { class: 'btn', onclick: go(-1) }, '上一个'), el('button', { class: 'btn', onclick: go(1) }, '下一个')] });
+}
 export function pedia(tab = 'unit') {
   const tabs = [['unit', '兵种'], ['hit', '伤害表'], ['land', '地形'], ['co', '指挥官'], ['help', '上手']], bodies = {
     unit: () => el('div', { class: 'makes big' }, UNITS.map(k => el('button', { class: 'mk', onclick: () => unit(k.id, null, () => pedia('unit')) }, el('img', { src: S.board.snap(k.id, 0), alt: '' }), el('b', {}, k.name), el('span', {}, `¥${money(k.cost)}`)))),
     hit: () => [el('p', { class: 'say' }, '竖着找谁打，横着找打谁。满耐久对满耐久，能打掉百分之几。'), el('div', { class: 'scroll hits' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, ''), UNITS.map(k => el('th', { title: k.name }, el('img', { src: S.board.snap(k.id, 1), alt: k.name }))))), el('tbody', {}, UNITS.filter(k => k.range).map(a => el('tr', {}, el('th', {}, a.short), UNITS.map(b => { const v = hitOf(a, b); return el('td', { class: v >= 75 ? 'h3' : v >= 45 ? 'h2' : v > 5 ? 'h1' : 'h0' }, v || ''); })))))) ],
     land: () => el('div', { class: 'lands' }, TERRAIN.filter(t => t.id !== 'husk').map(t => el('div', {}, el('b', {}, t.name), shield(t.star), el('span', {}, t.say), el('small', {}, ['foot', 'boots', 'tire', 'tread', 'ship'].filter(w => t.cost[w]).map(w => `${WALK_NAME[w]} ${t.cost[w]}`).join('，') || '只有飞机能过')))),
-    co: () => COS.map((c, i) => bio(c, ['绯隼军团', '苍鲸舰队', '森熊重工', '金狐商会'].indexOf(c.from))),
+    co: () => el('div', { class: 'wall' }, COS.map(c => paintArmy(el('button', { class: 'one', 'aria-label': `${c.name}，看能力和台词`, onclick: () => person(c.id) }, pin(c)), home(c)))),
     help: () => HELP.map(([h, list]) => el('section', { class: 'help' }, el('h3', {}, h), list.map(x => el('p', {}, x)))),
   };
   sheet('图鉴', [el('div', { class: 'tabs' }, tabs.map(([id, name]) => el('button', { 'aria-pressed': String(id === tab), onclick: () => { sound('tap'); pedia(id); } }, name))), bodies[tab]()], { wide: true });
