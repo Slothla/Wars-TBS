@@ -13,6 +13,7 @@ import { LOOKS } from './look.js';
 
 // 小牌子有多大跟镜头远近走，但始终贴在自己那格的角上，不然拉远了会盖到隔壁，看着像人家的
 const corner = (s, size, x, y) => { s.scale.set(size, size, 1); s.center.set(0.5 - x / size, 0.5 - y / size); };
+const T_POST = Object.fromEntries(TERRAIN.filter(t => t.hold || t.id === 'silo').map(t => [t.id, true]));
 export const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = t => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
 const angle = (from, to) => { let d = (to - from) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -203,12 +204,15 @@ export class Board {
     const o = this.units.get(u.id), g = new T.Group(), boat = FLOAT[u.k.id] !== undefined; for (const [name, geo] of Object.entries(model(u.k.id, ARMIES[u.p]))) { const m = new T.Mesh(geo, this.mats.shade ??= inked(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.66, emissive: '#fff', emissiveIntensity: 0.12 }))), s = SPIN[u.k.id]?.find(x => x[0] === name); if (s) m.position.set(s[1], s[2], s[3]); g.add(m); }
     g.position.copy(this.spot(c)); g.position.y = this.ground.top(c, boat) + (o?.lift ?? 0.02); g.scale.copy(o?.body.scale ?? g.scale); g.rotation.y = this.aimYaw ?? o?.yaw ?? 0; this.shade = g; this.marks.add(g);
   }
-  // 给菜单用的兵种小图，拿模型现拍
+  // 画地图用：地形改了几格，就近重画，树、楼、部队跟着对齐
+  retouch(cells) { const g = this.g; if (cells.length) this.ground.retouch(cells); this.homes = g.players.map((_, p) => g.t.findIndex((t, c) => t === K.hq && g.own[c] === p)); this.buildProps(); this.sync(g); this.dirty = true; }
+
+  // 给菜单用的兵种小图，拿模型现拍。据点也能拍（画地图的笔盒用），p 是 -1 就是没主的
   snap(id, p, size = 144) {
-    const key = id + p; this.shots ??= new Map(); if (this.shots.has(key)) return this.shots.get(key);
+    const key = id + p; this.shots ??= new Map(); if (this.shots.has(key)) return this.shots.get(key); const post = !!T_POST[id];
     if (!this.booth) { const s = new T.Scene(), sun = new T.DirectionalLight('#fff6e6', 2.6); sun.position.set(-2, 5, 4); s.add(new T.HemisphereLight('#fff', '#a9b4a6', 2), sun); const c = new T.PerspectiveCamera(22, 1, 0.1, 20); this.booth = { s, c, rt: new T.WebGLRenderTarget(size, size, { samples: 4 }), lut: Uint8Array.from({ length: 256 }, (_, i) => { const x = i / 255; return Math.round((x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055) * 255); }) }; }
-    const { s, c, rt, lut } = this.booth, g = new T.Group(); for (const [name, geo] of Object.entries(model(id, ARMIES[p]))) { const m = new T.Mesh(geo, this.mats.live), q = SPIN[id]?.find(x => x[0] === name); if (q) { m.position.set(q[1], q[2], q[3]); m.rotation.y = q[4] === 'y' ? 0.5 : 0; } g.add(m); }
-    g.rotation.y = 0.72; s.add(g); g.updateMatrixWorld(true);
+    const { s, c, rt, lut } = this.booth, g = new T.Group(); for (const [name, geo] of Object.entries(post ? prop(id, ARMIES[p]) : model(id, ARMIES[p]))) { const m = new T.Mesh(geo, this.mats.live), q = SPIN[id]?.find(x => x[0] === name); if (q) { m.position.set(q[1], q[2], q[3]); m.rotation.y = q[4] === 'y' ? 0.5 : 0; } if (post && name === 'flag') { m.position.set(-0.355, 0.8, -0.36); m.rotation.y = 0.9; } g.add(m); }
+    g.rotation.y = post ? 0.42 : 0.72; s.add(g); g.updateMatrixWorld(true);
     // 正对着模型中心拍，装不下就缩一点，小的不放大，好看出谁大谁小
     const foot = id === 'inf' || id === 'at', mid = new T.Box3().setFromObject(g).getCenter(new T.Vector3()); c.position.set(0, 1.5, 2.55).setLength(foot ? 2.4 : 2.8).add(mid); c.lookAt(mid); c.zoom = 1; c.updateProjectionMatrix(); c.updateMatrixWorld();
     let edge = 0; for (const m of g.children) { const a = m.geometry.attributes.position; for (let i = 0; i < a.count; i += 5) { this.v.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld).project(c); edge = Math.max(edge, Math.abs(this.v.x), Math.abs(this.v.y)); } } c.zoom = Math.min(1, 0.92 / edge); c.updateProjectionMatrix();
@@ -271,9 +275,10 @@ export class Board {
   // ── 点到了哪 ──
   rayAt(cx, cy) { const r = this.canvas.getBoundingClientRect(); this.ray.setFromCamera(new T.Vector2((cx - r.left) / r.width * 2 - 1, 1 - (cy - r.top) / r.height * 2), this.cam); return this.ray.ray; }
   floorAt(cx, cy, y = 0) { const o = this.rayAt(cx, cy), t = (y - o.origin.y) / o.direction.y; return t > 0 ? o.origin.clone().addScaledVector(o.direction, t) : null; }
-  pick(cx, cy) {
+  // bare：只认格子，不管上面站着谁（画地图的时候用）
+  pick(cx, cy, bare = false) {
     const ray = this.rayAt(cx, cy); let best = null;
-    for (const o of this.units.values()) { if (!o.root.visible) continue; const p = o.root.position.clone(); p.y += o.air ? FLY[o.k.id] + 0.12 : 0.26; const t = p.clone().sub(ray.origin).dot(ray.direction), d = ray.distanceToPoint(p); if (d < (o.air ? 0.33 : 0.3) && (!best || t < best.t)) best = { t, c: o.cell }; }
+    if (!bare) for (const o of this.units.values()) { if (!o.root.visible) continue; const p = o.root.position.clone(); p.y += o.air ? FLY[o.k.id] + 0.12 : 0.26; const t = p.clone().sub(ray.origin).dot(ray.direction), d = ray.distanceToPoint(p); if (d < (o.air ? 0.33 : 0.3) && (!best || t < best.t)) best = { t, c: o.cell }; }
     const cell = y => { const p = this.floorAt(cx, cy, y); if (!p) return -1; const x = Math.floor(p.x + this.w / 2), z = Math.floor(p.z + this.h / 2); return x < 0 || z < 0 || x >= this.w || z >= this.h ? -1 : z * this.w + x; };
     let c = cell(0); if (c >= 0 && TERRAIN[this.g.t[c]].wet) c = cell(WATER); const up = cell(0.32); if (up >= 0 && this.g.t[up] === K.mount) c = up;
     return best ? best.c : c;

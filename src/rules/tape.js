@@ -4,6 +4,7 @@ import { MAPS } from '../data/maps.js';
 import { newGame, dump, load } from './game.js';
 import { begin, play } from './play.js';
 import { reach, pathTo } from './move.js';
+import { squeeze, stretch } from './zip.js';
 
 // 规则或者指挥官的数字改了就加一，在 CHANGED 里记下改了谁（null 是大家都受影响）：旧棋谱照新规则走，走着走着就对不上了，得拿当时的代码读。没有那几位的局不受影响，照样读得通
 export const RULES = 10;
@@ -12,11 +13,12 @@ export const fits = tape => { for (let v = (tape.v ?? 1) + 1; v <= RULES; v++) i
 const MARK = 'WARS1:';
 // extra 是后手补偿送哪几队，一起记下来：图上哪天改了送法，旧棋谱照样走得通。早先的棋谱没有这一项，那时候这两张图是这么送的
 const THEN = { gorge: [], bay: [[2, 'inf', 13, 13]] };
-export const newTape = ({ map, seats, fog, funds, gift, seed }) => ({ v: RULES, map, seats, fog, funds, gift, extra: MAPS.find(m => m.id === map)?.extra ?? [], seed, at: null, cmds: [] });
+// 自己画的图，别人那里没有，整张记进棋谱（chart）
+export const newTape = ({ map, seats, fog, funds, gift, seed, chart = null }) => ({ v: RULES, map, seats, fog, funds, gift, extra: (chart ?? MAPS.find(m => m.id === map))?.extra ?? [], ...(chart ? { chart: { id: chart.id, name: chart.name, sym: chart.sym, seats: chart.seats, rows: chart.rows, own: chart.own, units: chart.units } } : {}), seed, at: null, cmds: [] });
 // 从半路记起：存档是旧规则下打了一半的，前半段照新规则走不出来，就从眼下这个局面接着记，from 是当时的局面
 export const midTape = g => ({ v: RULES, map: g.map.id, seats: g.players.map(p => ({ cos: p.cos.map(c => c.id), ai: p.ai })), fog: g.fog, from: structuredClone(dump(g)), at: null, cmds: [] });      // 得整个抄一份，局面往下走还会变
 // 棋谱开头那个局面
-export function opening(tape) { if (tape.from) return load(tape.from); const map = MAPS.find(m => m.id === tape.map), g = newGame({ ...tape, map: { ...map, extra: tape.extra ?? THEN[map.id] ?? map.extra } }); begin(g); return g; }
+export function opening(tape) { if (tape.from) return load(tape.from); const map = tape.chart ?? MAPS.find(m => m.id === tape.map), g = newGame({ ...tape, map: { ...map, extra: tape.extra ?? THEN[map.id] ?? map.extra } }); begin(g); return g; }
 // 下命令之前记一笔。走的就是最省的那条路的话，只写终点，省地方
 export function jot(g, cmd) {
   if (cmd.do !== 'go') return cmd.do === 'end' ? ['e', cmd.swap ? 1 : 0] : cmd.do === 'make' ? ['m', cmd.at, cmd.kind] : [cmd.do, cmd.lv ?? cmd.u ?? 0];
@@ -34,6 +36,5 @@ export function replay(tape, look = () => {}) {
 }
 
 // 压成一串字，好复制好粘贴
-const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
-export async function toText(tape) { const b = await pipe(new TextEncoder().encode(JSON.stringify(tape)), new CompressionStream('deflate-raw')); let s = ''; for (const x of b) s += String.fromCharCode(x); return MARK + btoa(s); }
-export async function fromText(text) { const s = atob(text.slice(text.indexOf(MARK) + MARK.length).replace(/[^A-Za-z0-9+/=]/g, '')); return JSON.parse(new TextDecoder().decode(await pipe(Uint8Array.from(s, c => c.charCodeAt(0)), new DecompressionStream('deflate-raw')))); }
+export const toText = async tape => MARK + await squeeze(tape);
+export const fromText = text => stretch(text.slice(text.indexOf(MARK) + MARK.length));

@@ -19,15 +19,15 @@ try {
   const night = isNight(); document.documentElement.toggleAttribute('data-night', night);
   await Promise.race([Promise.all([document.fonts.load('40px Slant', '沙盘9油弹占载'), document.fonts.load('40px Slant', 'A1')]), new Promise(r => setTimeout(r, 4000))]).catch(() => {});
   S.board = new Board($('view'), { night }); S.duel = new Duel(S.board.gl);
-  S.applyNight = () => { const n = isNight(); document.documentElement.toggleAttribute('data-night', n); if (n !== S.board.night) { S.board.setLook(n); if (S.g) S.board.sync(S.g, u => S.board.units.has(u.id)); } };
+  S.applyNight = () => { const n = isNight(); document.documentElement.toggleAttribute('data-night', n); if (n !== S.board.night) { S.board.setLook(n); if (S.g) S.board.sync(S.g, u => S.board.units.has(u.id)); else if (S.edit) S.board.sync(); } };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', S.applyNight); new MutationObserver(S.applyNight).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   listen($('view'));
   // ── 画面的节奏，道理都在 pace.js ──
-  let drawn = performance.now(), beat = drawn, stirred = drawn, heard = 0, timer = 0, asked = false, sized = true, turned = false, lively = false, drew = false; const lag = new Lag();
+  let drawn = performance.now(), beat = drawn, stirred = drawn, heard = 0, timer = 0, asked = false, sized = true, turned = false, lying = innerWidth > innerHeight, lively = false, drew = false; const lag = new Lag();
   const ask = () => { if (asked) return; asked = true; clearTimeout(timer); timer = 0; requestAnimationFrame(frame); }, nap = ms => { heard = 0; if (!asked && !timer) timer = setTimeout(ask, ms); };
   const stir = () => { stirred = performance.now(); if (timer) ask(); }; for (const e of ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown', 'focus', 'resize', 'visibilitychange']) addEventListener(e, stir, { capture: true, passive: true });
   addEventListener('resize', () => { turned = true; });
-  const watch = new ResizeObserver(() => { sized = true; if (timer) ask(); }); for (const id of ['top', 'foot', 'view']) watch.observe($(id));      // 上下两排东西多高，变了才重量一遍，不用每帧去问
+  const watch = new ResizeObserver(() => { sized = true; if (timer) ask(); }); for (const id of ['top', 'foot', 'view', 'rail', 'tray']) watch.observe($(id));      // 上下两排东西多高，变了才重量一遍，不用每帧去问
   S.applyQuality = fresh => { if (fresh) opt.gear = 0; const f = FINE[opt.quality] ?? FINE.auto; S.board.fine = { ...f, shrink: SHRINK[opt.gear] ?? 1 }; staff(opt.quality === 'low' ? 2 : 4); lag.clear(); stir(); };
   opt.gear = Math.max(0, (opt.gear ?? 0) - 1); S.applyQuality();              // 上回降过档的，这回松一档试试，兴许当时是别的软件在抢
   const frame = now => {
@@ -37,7 +37,7 @@ try {
     const gap = now - drawn; drew = true; beat = now - beat - step > step ? now : beat + step; drawn = now;
     // 机器跑不动就降一档清晰度，记着
     if (fps > 24 && lively) { if (lag.add(gap, Math.max(step, pulse.ms)) && opt.gear < SHRINK.length - 1) { opt.gear++; keepOpt(); S.applyQuality(); } } lively = fps > 24;
-    if (sized) { sized = false; pads(); if (S.g) turned ? S.board.refit() : S.board.fit(); turned = false; }
+    if (sized) { sized = false; pads(); if (S.g || S.edit) turned ? S.board.refit() : S.board.fit(); turned = false; if (lying !== innerWidth > innerHeight) { lying = !lying; if (S.edit) S.board.home(true); } }      // 画图时把手机转过来，沙盘也跟着摆正
     const dt = Math.min(0.1, gap / 1000); if (S.demo && $('sheet').hidden) S.board.goal.yaw += dt * 0.035;
     S.board.update(dt); S.duel.update(dt); S.board.render(); S.duel.render(); if (!$('acts').hidden || !$('odds').hidden) place();
     step > 30 ? nap(step - 14) : ask();

@@ -42,3 +42,9 @@ export function minimap(m, px = 8, g = null) {
   b.t.forEach((k, i) => { const X = i % b.w * px, Y = ((i / b.w) | 0) * px, t = TERRAIN[k]; x.fillStyle = COLOR[t.id] ?? '#cfd2cb'; x.fillRect(X, Y, px, px); if (t.id === 'mount') { x.fillStyle = '#857a6d'; x.beginPath(); x.moveTo(X + px * 0.12, Y + px * 0.86); x.lineTo(X + px * 0.5, Y + px * 0.16); x.lineTo(X + px * 0.88, Y + px * 0.86); x.fill(); } if (t.hold) { x.fillStyle = b.own[i] >= 0 ? ARMIES[b.own[i]].color : '#8b959a'; const q = t.id === 'hq' ? 0 : px * 0.14; x.fillRect(X + q, Y + q, px - q * 2, px - q * 2); if (t.id !== 'city') { x.fillStyle = '#fff'; const r = px * (t.id === 'hq' ? 0.24 : 0.34); x.fillRect(X + r, Y + r, px - r * 2, px - r * 2); } } });
   return c;
 }
+
+// 拷进剪贴板。text 可以是还没算完的（Promise），手指点下去那一刻就得开口要，不然手机不给。有的浏览器不让网页碰剪贴板，就摊开来给人自己拷
+export async function copyText(text, what) {
+  const p = Promise.resolve(text); try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': p.then(t => new Blob([t], { type: 'text/plain' })) })]); return true; } catch { try { await navigator.clipboard.writeText(await p); return true; } catch { /* 下面摊开来 */ } }
+  const box = el('textarea', { class: 'tape', readonly: '' }); box.value = await p; const { sheet } = await import('./menu.js'); sheet(what, [el('p', { class: 'say' }, '这个浏览器不让自动复制。点一下框里，全选，再复制。'), box]); box.onclick = () => box.select(); box.select(); return false;
+}

@@ -70,11 +70,11 @@ export function inked(mat) {
   mat.customProgramCacheKey = () => 'inked'; return mat;
 }
 
+const LOW = id => (['sea', 'reef', 'river', 'bridge'].includes(id) ? 0 : id === 'shoal' ? 0.45 : 1);
 export class Ground {
   constructor(map, look) {
     Object.assign(this, { w: map.w, h: map.h, t: map.t }); this.group = new T.Group();
-    const val = id => (['sea', 'reef', 'river', 'bridge'].includes(id) ? 0 : id === 'shoal' ? 0.45 : 1);
-    this.val = this.t.map(k => val(TERRAIN[k].id)); this.id = this.t.map(k => TERRAIN[k].id);
+    this.val = this.t.map(k => LOW(TERRAIN[k].id)); this.id = this.t.map(k => TERRAIN[k].id);
     this.disc = [[0, 0]]; for (let i = 0; i < 12; i++) this.disc.push([Math.cos(i * Math.PI / 6) * 0.3, Math.sin(i * Math.PI / 6) * 0.3]); for (let i = 0; i < 6; i++) this.disc.push([Math.cos(i * Math.PI / 3 + 0.3) * 0.16, Math.sin(i * Math.PI / 3 + 0.3) * 0.16]);
     this.peaks = new Map(); this.id.forEach((k, c) => { if (k === 'mount') this.peaks.set(c, this.range(c % this.w, (c / this.w) | 0)); });
     SHARED.uBoard.value.set(this.w, this.h);
@@ -108,12 +108,22 @@ export class Ground {
   }
 
   // 拆掉：网格和坐标贴图都还给显卡
-  clear() { this.group.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); this.group.clear(); }
+  clear() { this.edge = null; this.water = null; this.group.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); this.group.clear(); }
 
   build(L) {
     this.look = L; this.clear();
-    const { w, h } = this, sub = w * h > 260 ? 6 : 8, W = w * sub, H = h * sub, pos = [], col = [], C = s => new T.Color(s), g0 = C(L.grass[0]), g1 = C(L.grass[1]), wood = C(L.wood), sand = C(L.sand), wet = C(L.wet), rock = L.rock.map(C), snow = C(L.snow), tmp = new T.Color();
-    const hs = new Float32Array((W + 1) * (H + 1)); for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) hs[j * (W + 1) + i] = this.height(Math.min(w - 1e-4, i / sub), Math.min(h - 1e-4, j / sub));
+    const { w, h } = this, sub = this.sub = w * h > 260 ? 6 : 8, W = w * sub, H = h * sub, size = W * H * 18, C = s => new T.Color(s); this.hs = new Float32Array((W + 1) * (H + 1));
+    this.tone = { g0: C(L.grass[0]), g1: C(L.grass[1]), wood: C(L.wood), sand: C(L.sand), wet: C(L.wet), rock: L.rock.map(C), snow: C(L.snow), tmp: new T.Color() };
+    const g = new T.BufferGeometry(); for (const k of ['position', 'color', 'normal']) g.setAttribute(k, new T.BufferAttribute(new Float32Array(size), 3)); this.matGround = patch(new T.MeshLambertMaterial({ vertexColors: true }), { decal: true, grid: true, over: true });
+    this.land3 = new T.Mesh(g, this.matGround); this.land3.receiveShadow = this.land3.castShadow = true; this.group.add(this.land3); this.surface(0, 0, W, H); this.sides(); this.sheen();
+    this.paint(); this.tray();
+    SHARED.uGrid.value.set(L.grid); SHARED.uGridA.value = L.gridA; SHARED.uFogC.value.set(L.fog); SHARED.uFogK.value = L.fogK; SHARED.uShallow.value.set(L.shallow); SHARED.uDeep.value.set(L.deep); SHARED.uFoam.value.set(L.foam);
+  }
+
+  // 地皮的一块：第 i0 到 i1 列、j0 到 j1 行小格子（一格分成 sub×sub 个）。画地图的时候只重算动过的那一小块
+  surface(i0, j0, i1, j1) {
+    const { w, h, sub, hs } = this, W = w * sub, H = h * sub, { g0, g1, wood, sand, wet, rock, snow, tmp } = this.tone, { position: P3, color: C3, normal: N3 } = this.land3.geometry.attributes, pos = P3.array, col = C3.array, nor = N3.array;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) hs[j * (W + 1) + i] = this.height(Math.min(w - 1e-4, i / sub), Math.min(h - 1e-4, j / sub));
     const at = (i, j) => hs[j * (W + 1) + i];
     const shade = (x, y, z, face) => {
       x = clamp(x, 0, w - 1e-4); y = clamp(y, 0, h - 1e-4); const c = this.cell(x, y), id = this.id[c], n = noise(x * 1.3 + 9, y * 1.3), cx = c % w, cy = (c / w) | 0;
@@ -122,13 +132,20 @@ export class Ground {
       const l = this.land(x, y); if (l < 1) { tmp.lerp(sand, 1 - smooth(0.52, 0.86, l)); if (z < -0.06) tmp.lerp(wet, smooth(-0.06, -0.2, z)); }
       return tmp;
     };
-    const tri = (a, b, c) => { for (const p of [a, b, c]) pos.push(p[0] - w / 2, p[2], p[1] - h / 2); const mx = (a[0] + b[0] + c[0]) / 3, my = (a[1] + b[1] + c[1]) / 3, mz = (a[2] + b[2] + c[2]) / 3, flat = this.id[this.cell(mx, my)] === 'mount'; for (const p of [a, b, c]) { const s = flat ? shade(mx, my, mz, mz) : shade(p[0], p[1], p[2], 0); col.push(s.r, s.g, s.b); } };
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const P = (a, b) => [a / sub, b / sub, at(a, b)], a = P(i, j), b = P(i + 1, j), c = P(i, j + 1), d = P(i + 1, j + 1); if ((i + j) & 1) { tri(a, c, b); tri(b, c, d); } else { tri(a, c, d); tri(a, d, b); } }
-    const make = (p, c, mat) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); if (c) g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, mat); m.receiveShadow = true; this.group.add(m); return m; };
-    this.matGround = patch(new T.MeshLambertMaterial({ vertexColors: true }), { decal: true, grid: true, over: true }); this.land3 = make(pos, col, this.matGround); this.land3.castShadow = true;
+    let k = 0; const tri = (a, b, c) => {
+      const mx = (a[0] + b[0] + c[0]) / 3, my = (a[1] + b[1] + c[1]) / 3, mz = (a[2] + b[2] + c[2]) / 3, flat = this.id[this.cell(mx, my)] === 'mount';
+      const ux = a[0] - b[0], uy = a[2] - b[2], uz = a[1] - b[1], vx = c[0] - b[0], vy = c[2] - b[2], vz = c[1] - b[1]; let nx = vy * uz - vz * uy, ny = vz * ux - vx * uz, nz = vx * uy - vy * ux; const q = Math.hypot(nx, ny, nz) || 1; nx /= q; ny /= q; nz /= q;
+      for (const p of [a, b, c]) { pos[k] = p[0] - w / 2; pos[k + 1] = p[2]; pos[k + 2] = p[1] - h / 2; const s = flat ? shade(mx, my, mz, mz) : shade(p[0], p[1], p[2], 0); col[k] = s.r; col[k + 1] = s.g; col[k + 2] = s.b; nor[k] = nx; nor[k + 1] = ny; nor[k + 2] = nz; k += 3; }
+    };
+    for (let j = j0; j < j1; j++) { k = (j * W + i0) * 18; for (let i = i0; i < i1; i++) { const P = (a, b) => [a / sub, b / sub, at(a, b)], a = P(i, j), b = P(i + 1, j), c = P(i, j + 1), d = P(i + 1, j + 1); if ((i + j) & 1) { tri(a, c, b); tri(b, c, d); } else { tri(a, c, d); tri(a, d, b); } } }
+    P3.needsUpdate = C3.needsUpdate = N3.needsUpdate = true;
+  }
 
-    // 剖面：土一层一层的，水边是一截透亮的水
-    const sp = [], sc = [], wp = [], soil = L.soil.map(C);
+  // 剖面：土一层一层的，水边是一截透亮的水
+  sides() {
+    for (const m of this.edge ?? []) { m.geometry.dispose(); m.material.dispose(); this.group.remove(m); }
+    const { w, h, sub, hs, look: L } = this, W = w * sub, H = h * sub, at = (i, j) => hs[j * (W + 1) + i], sp = [], sc = [], wp = [], soil = L.soil.map(s => new T.Color(s));
+    const make = (p, c, mat) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); if (c) g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, mat); m.receiveShadow = true; this.group.add(m); return m; };
     const wall = (i0, j0, i1, j1) => {
       const a = [i0 / sub - w / 2, j0 / sub - h / 2], b = [i1 / sub - w / 2, j1 / sub - h / 2], ha = at(i0, j0), hb = at(i1, j1);
       const quad = (p, y0, y1, z0, z1, c, store) => { p.push(a[0], y0, a[1], a[0], z0, a[1], b[0], z1, b[1], a[0], y0, a[1], b[0], z1, b[1], b[0], y1, b[1]); if (store) for (let q = 0; q < 6; q++) store.push(c.r, c.g, c.b); };
@@ -136,12 +153,22 @@ export class Ground {
       if (ha < WATER || hb < WATER) quad(wp, WATER, WATER, Math.min(WATER, ha), Math.min(WATER, hb));
     };
     for (let i = 0; i < W; i++) { wall(i + 1, 0, i, 0); wall(i, H, i + 1, H); } for (let j = 0; j < H; j++) { wall(0, j, 0, j + 1); wall(W, j + 1, W, j); }
-    make(sp, sc, new T.MeshLambertMaterial({ vertexColors: true })); if (wp.length) make(wp, null, new T.MeshLambertMaterial({ color: L.side }));
+    this.edge = [make(sp, sc, new T.MeshLambertMaterial({ vertexColors: true }))]; if (wp.length) this.edge.push(make(wp, null, new T.MeshLambertMaterial({ color: L.side })));
+  }
 
-    // 水面
-    if (this.val.some(v => v < 1)) { const g = new T.PlaneGeometry(w, h); g.rotateX(-Math.PI / 2); this.water = new T.Mesh(g, patch(new T.MeshLambertMaterial({ color: '#fff' }), { water: true, grid: true, over: true })); this.water.position.y = WATER; this.water.receiveShadow = true; this.group.add(this.water); this.shore(); } else this.water = null;
-    this.paint(); this.tray();
-    SHARED.uGrid.value.set(L.grid); SHARED.uGridA.value = L.gridA; SHARED.uFogC.value.set(L.fog); SHARED.uFogK.value = L.fogK; SHARED.uShallow.value.set(L.shallow); SHARED.uDeep.value.set(L.deep); SHARED.uFoam.value.set(L.foam);
+  // 水面。图上一格水都没有就不要
+  sheen() {
+    if (!this.val.some(v => v < 1)) { if (this.water) { this.water.geometry.dispose(); this.water.material.dispose(); this.group.remove(this.water); } this.water = null; return; }
+    if (!this.water?.parent) { const g = new T.PlaneGeometry(this.w, this.h); g.rotateX(-Math.PI / 2); this.water = new T.Mesh(g, patch(new T.MeshLambertMaterial({ color: '#fff' }), { water: true, grid: true, over: true })); this.water.position.y = WATER; this.water.receiveShadow = true; this.group.add(this.water); } this.shore();
+  }
+
+  // 画地图用：t 里这几格换了地形，就近改。一格山的样子会牵动两格以外的山
+  retouch(cells) {
+    const { w, h, sub } = this; let x0 = w, y0 = h, x1 = 0, y1 = 0, tide = false;
+    for (const c of cells) { const id = TERRAIN[this.t[c]].id, v = LOW(id); tide ||= v !== this.val[c]; this.id[c] = id; this.val[c] = v; }
+    for (const c of cells) { const x = c % w, y = (c / w) | 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j, n = Y * w + X; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; if (this.id[n] === 'mount') this.peaks.set(n, this.range(X, Y)); else this.peaks.delete(n); } }
+    for (const c of cells) { const x = c % w, y = (c / w) | 0, a = Math.max(0, x - 2), b = Math.max(0, y - 2), A = Math.min(w, x + 3), B = Math.min(h, y + 3); this.surface(a * sub, b * sub, A * sub, B * sub); x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, A); y1 = Math.max(y1, B); }
+    if (!x0 || !y0 || x1 === w || y1 === h) this.sides(); if (tide) this.sheen(); this.paint();
   }
 
   // 每个点离岸多远，水的深浅和浪花靠它
@@ -197,6 +224,6 @@ export class Ground {
   face(q) {
     if (this.quarter === q) return; this.quarter = q; const { w, h, look: L } = this, k = 48, gap = 1.6;
     const print = (n, text, flat) => { const c = document.createElement('canvas'); c.width = flat ? n * k * gap : k; c.height = flat ? k : n * k * gap; const x = c.getContext('2d'); x.fillStyle = L.rimInk; x.font = `${k * 0.62}px "Slant", system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i < n; i++) { const p = (i + 0.5) * k * gap; x.save(); x.translate(flat ? p : k / 2, flat ? k / 2 : p); x.rotate(-q * Math.PI / 2); x.fillText(text(i), 0, 0); x.restore(); } const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
-    const put = (list, t) => list.forEach(m => { m.material.map?.dispose(); m.material.map = t; m.material.needsUpdate = true; }); put(this.across, print(w, i => String.fromCharCode(65 + i % 26), true)); put(this.down, print(h, i => String(i + 1), false));
+    const put = (list, t) => list.forEach(m => { m.material.map?.dispose(); m.material.map = t; m.material.needsUpdate = true; }); put(this.across, print(w, i => (i > 25 ? 'A' : '') + String.fromCharCode(65 + i % 26), true)); put(this.down, print(h, i => String(i + 1), false));
   }
 }

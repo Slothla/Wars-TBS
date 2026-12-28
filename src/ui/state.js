@@ -2,8 +2,8 @@
 import { dump, load } from '../rules/game.js';
 import { view, sees } from '../rules/sight.js';
 
-export const S = { g: null, tape: null, past: [], board: null, duel: null, me: 0, watch: false, mode: 'title', sel: null, run: 0, danger: false, low: new Map(), known: [], fast: false };
-const KEY = 'wars-tbs', store = { get(k) { try { return JSON.parse(localStorage.getItem(`${KEY}/${k}`)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(`${KEY}/${k}`) : localStorage.setItem(`${KEY}/${k}`, JSON.stringify(v)); } catch { /* 浏览器不让存就算了，这局照样能玩 */ } } };
+export const S = { g: null, edit: null, tape: null, past: [], board: null, duel: null, me: 0, watch: false, mode: 'title', sel: null, run: 0, danger: false, low: new Map(), known: [], fast: false };
+const KEY = 'wars-tbs', store = { get(k) { try { return JSON.parse(localStorage.getItem(`${KEY}/${k}`)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(`${KEY}/${k}`) : localStorage.setItem(`${KEY}/${k}`, JSON.stringify(v)); return true; } catch { return false; /* 浏览器不让存就算了，这局照样能玩 */ } } };
 
 // 打包的时间，npm run build 写进去的。直接读 src/ 的开发页没有
 export const BUILD = globalThis.WARS_BUILD ?? '';
@@ -13,6 +13,9 @@ export const isNight = () => opt.night ?? matchMedia('(prefers-color-scheme: dar
 export const save = () => { if (S.g && !S.demo && !S.g.over) store.set('save', { g: dump(S.g), me: S.me, at: Date.now(), tape: S.tape }); };
 export const dropSave = () => store.set('save', null);
 export const keepTape = () => { if (S.tape) store.set('last', S.tape); }, lastTape = () => store.get('last');      // 打完的那局留着，回头还能拷
+// 自己的地图，和找模型用的地址密钥。各存各的，开局、存档都不碰它们
+export const readMaps = () => { const l = store.get('maps'); return Array.isArray(l) ? l.filter(x => x?.key && Array.isArray(x.map?.rows)) : []; }, keepMaps = list => store.set('maps', list);
+export const LLM = { url: '', key: '', model: '', ...store.get('llm') }, keepLLM = () => store.set('llm', LLM);
 export function readSave() { const s = store.get('save'); if (!s?.g?.units || s.g.v !== 1) return null; try { return { g: load(s.g), me: s.me, at: s.at, tape: s.tape ?? null }; } catch { return null; } }
 
 export const team = () => S.g.players[S.me].team;
