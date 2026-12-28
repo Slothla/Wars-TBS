@@ -112,7 +112,7 @@ function lose(g, u, was, by) {
 }
 function battle(g, a, b, ev) {
   const pa = g.players[a.p], pb = g.players[b.p], ac = a.c, bc = b.c, ha = a.hp, hb = b.hp, r = strike(g, a, b);
-  for (const x of r.rounds) (x.on === b.id ? b : a).hits++;
+  for (const x of r.rounds) { const [on, by] = x.on === b.id ? [b, a] : [a, b]; on.hits |= 1 << by.p; }      // 挨过谁家的打，一家占一位。四人局里别家打的，不能算到艾可头上
   ev.push({ t: 'fight', a: a.id, b: b.id, ac, bc, ka: a.k.id, kb: b.k.id, pa: a.p, pb: b.p, ha, hb, hide: [a.hide, b.hide], rounds: r.rounds, first: r.first });
   for (const x of r.rounds) {
     const on = x.on === b.id ? b : a, by = on === b ? pa : pb, n = lose(g, on, x.was, by), fee = Math.round(n * (coOf(by).cut ?? 0) / 100) * 100;
