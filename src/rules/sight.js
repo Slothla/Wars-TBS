@@ -1,7 +1,10 @@
 // 谁看得见谁。没开战雾时全图可见，只有下潜的潜艇和隐形机要贴脸才看得见。
 import { terrain, coOf } from './game.js';
+import { farthest } from './fight.js';
 
-export function seeRange(g, u) { return Math.max(1, u.k.see + (u.k.foot && terrain(g, u.c).id === 'mount' ? 3 : 0)); }
+// 米尔的炮射程到哪就看到哪：1 看得见，2 连树林里的也看得见
+const scope = (g, u) => { const p = g.players[u.p]; return coOf(p).scope?.(u.k, p.pow) ?? 0; };
+export function seeRange(g, u) { const p = g.players[u.p]; return Math.max(1, scope(g, u) ? farthest(g, u) : 0, u.k.see + (coOf(p).lamp?.(u.k, p.pow) ?? 0) + (u.k.foot && terrain(g, u.c).id === 'mount' ? 3 : 0)); }
 
 // 一队人的视野：每格 1 看得见，0 看不见
 export function view(g, team) {
@@ -14,7 +17,7 @@ export function view(g, team) {
     if (through) map.fill(1);
     else {
       for (const u of g.units) if (g.players[u.p].team === team) {
-        for (const c of G.ring(u.c, 0, seeRange(g, u))) if (!map[c] && (!terrain(g, c).hide || G.dist(u.c, c) <= 1)) map[c] = 1;
+        const deep = scope(g, u) > 1; for (const c of G.ring(u.c, 0, seeRange(g, u))) if (!map[c] && (deep || !terrain(g, c).hide || G.dist(u.c, c) <= 1)) map[c] = 1;
       }
       for (let c = 0; c < G.n; c++) if (g.own[c] >= 0 && g.players[g.own[c]].team === team) { map[c] = 1; for (const n of G.nb[c]) if (!terrain(g, n).hide) map[n] = 1; }
     }

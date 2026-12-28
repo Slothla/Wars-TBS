@@ -38,7 +38,7 @@ export function atkOf(g, u, foe, uc, fc, { back = false, run = 0, day = g.day } 
 }
 export function defOf(g, u, uc, day = g.day) {
   const p = g.players[u.p], co = coOf(p);
-  return 100 + (p.pow ? POWER_BONUS : 0) + (co.def ? co.def({ u, lv: p.pow, wet: soaked(g, co, uc, day) }) : 0);
+  return 100 + (p.pow ? POWER_BONUS : 0) + (co.def ? co.def({ u, lv: p.pow, wet: soaked(g, co, uc, day), star: starsAt(g, u, uc) }) : 0);
 }
 export const starsAt = (g, u, c) => (u.k.kind === 'air' ? 0 : terrain(g, c).star);
 // 这一下的运气最少多少、最多多少
