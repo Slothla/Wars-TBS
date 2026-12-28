@@ -69,7 +69,7 @@ small{font-size:14px;color:var(--sub)}img{display:block}
 #banner.run{animation:sweep 1.05s cubic-bezier(.2,.9,.3,1) both}@keyframes sweep{0%{transform:translateX(-100%)}22%{transform:none}80%{transform:none}100%{transform:translateX(100%)}}
 #cutin{position:absolute;inset:0;background:rgba(10,16,22,.56);display:grid;align-items:center;z-index:13;pointer-events:none;overflow:hidden}
 .band{margin:0 -5%;padding:26px 11%;background:var(--army);transform:skewY(-3deg);display:flex;align-items:center;gap:clamp(18px,4vw,48px);color:#fff;box-shadow:0 0 0 7px var(--deep),0 0 0 12px #fff}.band>*{transform:skewY(3deg)}.band .face{--f:clamp(110px,20vw,196px);background:var(--deep)}.band b{display:block;font-size:clamp(42px,9vw,92px);line-height:1.1}.band .line{font-size:clamp(17px,2.500vw,24px)}.band .eff{font-size:clamp(15px,2vw,19px)}
-#cutin.run{animation:dark 2.3s both}#cutin.run .band{animation:sweep 2.3s cubic-bezier(.15,.95,.25,1) both}@keyframes dark{0%,100%{background:rgba(10,16,22,0)}14%,86%{background:rgba(10,16,22,.56)}}
+#cutin.run{animation:dark 2.3s both}#cutin.run .band{animation:stage 2.3s cubic-bezier(.15,.95,.25,1) both}@keyframes dark{0%,100%{background:rgba(10,16,22,0)}14%,86%{background:rgba(10,16,22,.56)}}
 /* 大招特写：人从色带里冲出来，头高过上边，脚被斜着的下边切掉。--w 是立绘多宽 */
 #cutin.ult{--w:min(112vw,64vh);align-content:center}
 .stage{position:relative;margin:calc(var(--w)*.31) -6% 0;height:calc(var(--w)*.66);background:var(--army);border-top:6px solid #fff;transform:skewY(-4deg);clip-path:inset(-300% 0 0 0)}
