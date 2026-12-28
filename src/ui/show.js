@@ -7,6 +7,7 @@ import { CO } from '../data/cos.js';
 import { U } from '../data/units.js';
 import { TERRAIN, CAPTURE } from '../data/terrain.js';
 import { ten, terrain } from '../rules/game.js';
+import { truce } from '../ai/brain.js';
 import { sound as ring } from '../audio.js';
 
 const sound = (name, p) => { if (!S.demo) ring(name, p); };                    // 标题页背后那局演示不出声
@@ -52,6 +53,13 @@ async function battle(e) {
 }
 
 // 演到一半可能换了一局（标题背景正打着，人点了“继续”），旧的那段就此作废
+// 剩三家的时候，电脑跟谁停了手、又跟谁翻了脸，轮到他就说一声，不然人看着莫名其妙。只在变了的那回合说
+export const whom = i => (i === S.me && !S.watch ? '你' : ARMIES[i].name);
+function news(g, p) {
+  if (!p.ai || g.players.length < 3 || S.fast) return ''; const t = truce(g, p), was = S.pacts[p.i];
+  if (t && t.heat <= 0.05) { if (was === t.off) return ''; S.pacts[p.i] = t.off; return `，${g.players[t.off].ai ? `跟${whom(t.off)}停手` : `先不打${whom(t.off)}`}，冲着${whom(t.top)}${t.top === S.me ? '来' : '去'}了`; }
+  if (was === undefined || (t && t.heat < 0.5)) return ''; delete S.pacts[p.i]; return g.players[was].out ? '' : `，跟${whom(was)}翻脸了`;
+}
 export async function show(evs) { const g = S.g; try { await run(evs, g); } catch (e) { if (S.g === g) throw e; } }
 async function run(evs, g) {
   const b = S.board; b.speed = S.fast ? 1 : S.demo ? 1 : opt.speed; b.skip = S.fast;
@@ -81,7 +89,7 @@ async function run(evs, g) {
     else if (e.t === 'drain') { const list = e.u.filter(id => b.get(id) && g.by.get(id)?.k.burn && (friend(b.get(id).p) || visible(b.get(id).cell))); sound('splash'); list.slice(0, 12).forEach(id => pop(b.get(id).cell, '油剩一半', 'bad', 1500)); if (list.length) await b.pause(0.5); }      // 只在飞机和船头上说，地面部队没油也就是趴窝
     else if (e.t === 'slow') say(`${ARMIES[e.p].name}的潮水漫上来了，敌方燃油剩一半，下回合移动 -${e.n}`, 2600);
     else if (e.t === 'pay') { if (e.c === undefined) { if (friend(e.p)) say(`${e.why}到账 ¥${e.n}`); } else if (friend(e.p) || visible(e.c)) { if (friend(e.p)) sound('coin'); pop(e.c, `${e.why} +¥${e.n}`, 'good'); await b.pause(0.25); } }
-    else if (e.t === 'turn') { S.sel = null; settle(); refresh(); if (!S.demo) { const p = g.players[e.p]; if (friend(e.p)) sound('turn'); await banner(`第 ${e.day} 天`, `${ARMIES[e.p].name} ${CO[p.cos[p.on].id].name}${highTide(g, e.day) ? '，涨潮' : ''}`, e.p); } }
+    else if (e.t === 'turn') { S.sel = null; settle(); refresh(); if (!S.demo) { const p = g.players[e.p]; if (friend(e.p)) sound('turn'); await banner(`第 ${e.day} 天`, `${ARMIES[e.p].name} ${CO[p.cos[p.on].id].name}${highTide(g, e.day) ? '，涨潮' : ''}${news(g, p)}`, e.p); } }
     else if (e.t === 'income') { if (friend(e.p) && !S.demo) sound('coin'); }
     else if (e.t === 'out') { if (!S.demo) await banner(`${ARMIES[e.p].name}出局`, { hq: '司令部丢了', rout: '部队打光了', quit: '认输了' }[e.why], e.p); }
     plates();

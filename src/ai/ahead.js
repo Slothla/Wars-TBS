@@ -59,9 +59,9 @@ const twin = g => { const h = clone(g); share(g, h); return h; };
 const FOES = [{}, { patience: 0.5 }, { fear: 1.7, shy: 1.5 }, { fear: 0.55 }];
 const dice = (a, b) => { let x = Math.imul(a ^ Math.imul(b, 0x9e3779b9), 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); return (x ^ (x >>> 16)) | 0; };
 
-// 到那时候谁的家底厚，折成钱：部队、据点、手里的钱、攒的星
-export function worth(h, me) {
-  const team = h.players[me].team, side = p => (h.players[p].team === team ? 1 : -1);
+// 到那时候谁的家底厚，折成钱：部队、据点、手里的钱、攒的星。only 是只算哪一队，不给就是我们减别人
+export function worth(h, me, only = null) {
+  const team = h.players[me].team, side = only === null ? p => (h.players[p].team === team ? 1 : -1) : p => (h.players[p].team === only ? 1 : 0);
   let v = 0; const men = u => (u.k.cost + 500) * u.hp / 100 + (u.load?.reduce((n, x) => n + men(x), 0) ?? 0);
   for (const u of h.units) v += side(u.p) * men(u);
   for (let c = 0; c < h.own.length; c++) {
@@ -73,6 +73,14 @@ export function worth(h, me) {
   return v;
 }
 
+// 没打完的，我有几成赢面。四家的局倒了一家以后，剩下的每家各算一份，谁家底厚谁占得多，所以打掉头一名的兵比打掉末尾的值钱。
+// 四家都在的时候还是拿我减别人加起来，那会儿谁也顾不上谁，怎么算差别不大
+const crowd = h => new Set(h.players.filter(p => !p.out).map(p => p.team)), free = h => h.players.length > 2 && h.players.some(p => p.out);
+function chance(h, me) {
+  if (!free(h)) return 1 / (1 + Math.exp(-worth(h, me) / EVEN)); const team = h.players[me].team, mine = worth(h, me, team); let n = 1;
+  for (const t of crowd(h)) if (t !== team) n += Math.exp((worth(h, me, t) - mine) / EVEN); return crowd(h).has(team) ? 1 / n : 0;
+}
+
 // 轮到的那家照某种脾气走完一回合。note 记下每一步
 function* walk(h, level, note) {
   const who = h.turn; for (const cmd of think(h, level)) { note?.push(JSON.stringify(cmd)); play(h, cmd); yield; if (h.over || h.turn !== who) return; }
@@ -81,18 +89,18 @@ function* walk(h, level, note) {
 
 // 一件活。look：只看这种打法这回合会怎么走，交回一串字，好认出哪几种其实一样。不然就用第 k 副骰子往下打一遍，交回赢面，0 到 1
 export function* job(base, { style, k = 0, look = false }) {
-  const h = twin(base), me = h.turn, team = h.players[me].team, theirs = () => h.players.reduce((n, p) => n + (p.team === team ? 0 : armyValue(h, p.i)), 0), had = look ? theirs() : 0, late = () => h.day * h.players.length + h.turn, stop = late() + DAYS * h.players.length, note = look ? [] : null; if (!look) h.rng = dice(base.rng, k);
+  const h = twin(base), me = h.turn, team = h.players[me].team, big = free(h) ? [...crowd(h)].filter(t => t !== team).sort((a, b) => worth(h, me, b) - worth(h, me, a))[0] : null, theirs = () => h.players.reduce((n, p) => n + (p.team === team || (big !== null && p.team !== big) ? 0 : armyValue(h, p.i)), 0), had = look ? theirs() : 0, late = () => h.day * h.players.length + h.turn, stop = late() + DAYS * h.players.length, note = look ? [] : null; if (!look) h.rng = dice(base.rng, k);
   try {
     for (const _ of walk(h, style, note)) yield;
     if (look) return { way: note.join(), hit: Math.max(0, had - theirs()) / (had + 1) };          // 走法，和这回合打掉对面几成兵
     while (!h.over && late() < stop) for (const _ of walk(h, h.players[h.turn].team !== team ? FOES[k % FOES.length] : {})) yield;      // 一半的推演里，对面有小招就开，不憋大招
   } catch { return look ? null : 0; }                                                    // 推演里走了步不通的棋，这种打法不要了
-  return h.over ? +(h.over.team === team) : 1 / (1 + Math.exp(-worth(h, me) / EVEN));
+  return h.over ? +(h.over.team === team) : chance(h, me);
 }
 
 // 排活。一批一批交出去，要回每件活的分数，最后交出挑中的脾气
 export function* plan(g) {
-  const base = table(g), { loose, walks, buys } = effort(g);
+  const base = table(g), { loose, walks, buys } = effort(g), even = 1 / (free(g) ? crowd(g).size : 2);      // even：大家一样厚的话，我该有几成
   const fresh = function* (list) {
     const how = yield { base, jobs: list.map(style => ({ style, look: true })) }, seen = new Set();
     return list.flatMap((style, i) => (how[i] && !seen.has(how[i].way) && seen.add(how[i].way) ? [{ style, hit: how[i].hit, sum: 0, n: 0 }] : []));
@@ -105,8 +113,8 @@ export function* plan(g) {
       if (arms.length < 2) break; const live = edge && !arms.includes(all[0]) ? [...arms, all[0]] : arms, jobs = [], put = [];
       for (let t = 1; t <= times; t++) for (const a of live) { const key = `${a.key ??= JSON.stringify(a.style)}/${k + t}`; if (done.has(key)) { a.sum += done.get(key); a.n++; } else { jobs.push({ style: a.style, k: k + t }); put.push([a, key]); } }
       k += times; const got = jobs.length ? yield { base, jobs } : []; got.forEach((v, n) => { const [a, key] = put[n]; a.sum += v; a.n++; done.set(key, v); });
-      // 快输了就敢拼：怎么走都不到三成的时候，差不多的里面挑打得狠的。推演里替对面想的到底不如真人，等下去只会更糟
-      const dare = DARE * Math.min(1, Math.max(0, (0.3 - Math.max(...live.map(mean))) / 0.15)), rank = a => mean(a) + dare * a.hit; arms = [...live].sort((x, y) => rank(y) - rank(x)).slice(0, keep);
+      // 快输了就敢拼：怎么走都不到三成（三家的局是两成）的时候，差不多的里面挑打得狠的。推演里替对面想的到底不如真人，等下去只会更糟
+      const dare = DARE * Math.min(1, Math.max(0, (0.6 * even - Math.max(...live.map(mean))) / (0.3 * even))), rank = a => mean(a) + dare * a.hit; arms = [...live].sort((x, y) => rank(y) - rank(x)).slice(0, keep);
     }
     return edge && arms[0] !== all[0] && all[0].n && mean(arms[0]) < mean(all[0]) + edge ? all[0] : arms[0];      // 照旧是练出来的，别的要明显更好才换
   };
