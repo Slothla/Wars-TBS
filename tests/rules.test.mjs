@@ -201,7 +201,7 @@ test('全灭判负；油耗、造兵上限、非法命令都拦得住', () => {
 });
 
 test('指挥官资料齐全', () => {
-  for (const c of COS) { for (const k of ['id', 'name', 'en', 'from', 'icon', 'bio', 'look']) assert.ok(c[k], `${c.id} 缺 ${k}`); for (const k of ['open', 'p1', 'p2', 'win', 'lose']) assert.ok(c.lines[k]); assert.ok(c.p1.star < c.p2.star); }
+  for (const c of COS) { for (const k of ['id', 'name', 'en', 'from', 'icon', 'bio', 'brief', 'look']) assert.ok(c[k], `${c.id} 缺 ${k}`); assert.ok([...c.brief].length <= 12, `${c.id} 的 brief 太长，手机上排不下`); for (const k of ['open', 'p1', 'p2', 'win', 'lose']) assert.ok(c.lines[k]); assert.ok(c.p1.star < c.p2.star); }
   assert.equal(new Set(COS.map(c => c.icon)).size, COS.length); assert.ok(TERRAIN.every(t => t.name && t.say));
 });
 
