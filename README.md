@@ -32,7 +32,12 @@
 
 改完数字跑 `node tools/docs.mjs` 更新文档，再跑 `node tools/arena.mjs co` 让机器人打一遍循环赛，看谁离谱。
 
-**指挥官头像**：图放进 `faces/` 文件夹，在 `cos.js` 对应的人那里写 `face: 'faces/liv.webp'`。方图最合适，四个角会被斜切掉一点。没填就显示能力徽章。每个人该画什么写在[指挥官](docs/指挥官.md)里。
+**指挥官立绘**：每人两张，都要抠好底，存成 webp。
+
+- `faces/liv.webp`：头像，256 像素见方，人头占满。四个角会被斜切掉一点
+- `art/liv.webp`：开大招时冲出来的整张，宽 960，下边切平
+
+放好以后在 `cos.js` 那个人身上写 `face: 'faces/liv.webp', art: 'art/liv.webp'`，再跑 `npm run build`。没填就显示能力徽章和小横幅。长什么样写在[指挥官](docs/指挥官.md)里。
 
 ## 文档
 

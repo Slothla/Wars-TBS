@@ -65,9 +65,14 @@ const rest = ms => new Promise(r => setTimeout(r, S.fast ? 0 : ms));
 let breakNow = null; export const hurry = () => { breakNow?.(); };
 const hold = ms => (S.fast ? Promise.resolve() : Promise.race([rest(ms), new Promise(r => { breakNow = r; })]));
 export async function banner(big, small, p) { if (S.fast) return; const n = paintArmy($('banner'), p); n.replaceChildren(el('b', {}, big), small ? el('span', {}, small) : ''); n.hidden = false; n.classList.remove('run'); void n.offsetWidth; n.classList.add('run'); await hold(1050); n.hidden = true; }
+// 整张立绘。开局就先下好，开招那一刻才不会空着；没配图、没下到就退回小横幅
+const arts = new Map();
+export function fetchArt(g) { for (const p of g.players) for (const s of p.cos) { const src = CO[s.id].art; if (!src || arts.get(s.id)?.ok) continue; const im = new Image(), a = { im, ok: false }; arts.set(s.id, a); im.alt = ''; im.src = src; im.decode().then(() => { a.ok = true; }, () => arts.delete(s.id)); } }
 export async function cutin(e) {
-  const c = CO[e.co], power = e.lv === 2 ? c.p2 : c.p1; if (S.fast || S.demo) return; const n = paintArmy($('cutin'), e.p);
-  n.replaceChildren(el('div', { class: 'band' }, face(e.co, e.p, 'huge'), el('div', {}, el('span', { class: 'line' }, `“${e.lv === 2 ? c.lines.p2 : c.lines.p1}”`), el('b', {}, power.name), el('span', { class: 'eff' }, power.say)))); n.hidden = false; n.classList.remove('run'); void n.offsetWidth; n.classList.add('run'); await hold(2300); n.hidden = true;
+  const c = CO[e.co], big = e.lv === 2, power = big ? c.p2 : c.p1; if (S.fast || S.demo) return; const n = paintArmy($('cutin'), e.p), art = big && arts.get(e.co)?.ok ? arts.get(e.co).im : null;
+  const words = [el('span', { class: 'line' }, `“${big ? c.lines.p2 : c.lines.p1}”`), el('b', {}, power.name), el('span', { class: 'eff' }, power.say)];
+  n.className = art ? 'ult' : ''; n.replaceChildren(...(art ? [el('div', { class: 'stage' }, art), el('div', { class: 'words' }, el('div', {}, words))] : [el('div', { class: 'band' }, face(e.co, e.p, 'huge'), el('div', {}, words))]));
+  n.hidden = false; n.classList.remove('run'); void n.offsetWidth; n.classList.add('run'); await hold(art ? 2700 : 2300); n.hidden = true;
 }
 // 界面盖住了多少，镜头就往空的地方居中。手机上连信息卡的位置一起留
 export function pads() { const b = S.board; if (!b) return; const top = $('top').getBoundingClientRect(), keys = S.keys = $('cmds').offsetHeight || S.keys || 44, wide = innerWidth > 820; b.pad = { l: 0, r: 0, t: Math.round(top.height + 4), b: S.demo ? 0 : wide ? (innerHeight > 520 ? 34 : 56) : keys + 92 }; if (S.demo) b.pad = wide ? { l: Math.round(innerWidth * 0.46), r: 0, t: 0, b: 0 } : { l: 0, r: 0, t: 0, b: Math.round(($('title').firstElementChild?.offsetHeight ?? 0) * 0.94) }; }

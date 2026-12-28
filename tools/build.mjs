@@ -20,7 +20,7 @@ const font = await fontverter.convert(sfnt, 'woff2');
 
 const out = await build({ entryPoints: [root + 'src/ui/app.js'], bundle: true, format: 'esm', minify: true, charset: 'utf8', legalComments: 'inline', write: false, target: 'es2022' });
 let js = out.outputFiles[0].text.replaceAll('</script', '<\\/script');
-// 指挥官头像如果放在 faces/ 里，也一起塞进来
+// 指挥官头像（faces/）小，一起塞进来。开大招的整张立绘（art/）一张一百来 KB，不塞，开局时单独下载
 js = js.replace(/faces\/[\w.-]+\.(png|webp|jpg)/g, f => (existsSync(root + f) ? `data:image/${f.split('.').pop().replace('jpg', 'jpeg')};base64,${readFileSync(root + f).toString('base64')}` : f));
 const css = read('style.css').replace('url(vendor/font/smiley-sans.woff2)', `url(data:font/woff2;base64,${Buffer.from(font).toString('base64')})`);
 // 噩梦推演用的后台线程，单独打一份，当成一串字塞进页面，crew.js 会拿去开线程

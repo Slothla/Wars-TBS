@@ -2,7 +2,7 @@
 import { S, BUILD, opt, keepOpt, save, readSave, dropSave, keepTape, lastTape, seen, team, human, learn, isNight } from './state.js';
 import { $, el, face, meter, money, paintArmy, minimap, shield, starSvg, crest } from './bits.js';
 import { story, curve } from './chart.js';
-import { refresh, plates, buttons, card, pads, say, banner, levelOf } from './hud.js';
+import { fetchArt, refresh, plates, buttons, card, pads, say, banner, levelOf } from './hud.js';
 import { settle } from './show.js';
 import { clear, next, order, end, nextUnit, undo, cast, danger, paint, place } from './play.js';
 import { ARMIES } from '../data/armies.js';
@@ -42,7 +42,7 @@ export function title() {
 const clearUi = () => { for (const id of ['acts', 'odds', 'card', 'duel', 'banner', 'cutin']) $(id).hidden = true; $('pops').replaceChildren(); delete $('app').dataset.fight; say(''); };
 function demo() { S.demo = true; S.tape = null; S.watch = true; S.me = 0; S.fast = false; const g = load(structuredClone(DEMO)); g.players.forEach(p => { p.ai = 'normal'; }); enter(g); S.board.now.yaw = S.board.goal.yaw += 0.5; next(); }
 function enter(g) { S.g = g; S.eye = null; S.low = new Map(); S.knownBy = g.players.map(() => [...g.own]); S.known = S.knownBy[S.me]; S.board.skip = false; S.duel.on = false; S.board.mine = S.demo || S.watch ? -1 : g.own.findIndex((o, c) => o === S.me && TERRAIN[g.t[c]].id === 'hq'); S.board.setGame(g); learn(); refresh(); pads(); S.board.fit(); S.board.home(true); settle(); refresh(); S.at = null; card(null); S.danger = false; clear(); if (S.demo) { S.board.goal.pitch = 0.74; S.board.goal.dist = S.board.base * 0.86; S.board.now = { ...S.board.goal }; } }
-function open(g, me) { S.demo = false; $('title').hidden = true; $('end').hidden = true; $('sheet').hidden = true; $('app').dataset.screen = 'play'; S.me = me; S.watch = !g.players.some(p => !p.ai); enter(g); if (S.board.mine >= 0 && (innerWidth <= 820 || innerHeight <= 520 || matchMedia('(pointer: coarse)').matches)) S.board.close(S.board.mine); }
+function open(g, me) { S.demo = false; fetchArt(g); $('title').hidden = true; $('end').hidden = true; $('sheet').hidden = true; $('app').dataset.screen = 'play'; S.me = me; S.watch = !g.players.some(p => !p.ai); enter(g); if (S.board.mine >= 0 && (innerWidth <= 820 || innerHeight <= 520 || matchMedia('(pointer: coarse)').matches)) S.board.close(S.board.mine); }
 // 打到一半规则改了的局照样能接着打。棋谱前半段对不上了，就从眼下接着记，不能让人打完了没得拷
 export function resume(s = readSave()) { if (!s) return title(); S.run++; S.tape = s.tape && fits(s.tape) ? s.tape : midTape(s.g); stamp(); open(s.g, s.me); say('接着上次打'); if (S.g.over) return finish(); next(); }
 // 棋谱里记着从第几步起是哪版页面在下。打到一半页面更新了，对手的脑子也就换了，看棋谱的人得知道
