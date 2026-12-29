@@ -123,6 +123,13 @@ const HOME = 200000, SPARE = 30000;
 
 const FADE = [];                                                             // 路远打的折，按走几步存着，免得反复算乘方
 
+// 战雾里记住见过的敌人，三天没再见就忘。退回某天的时候照着棋谱重走，电脑的记性也靠它补回来
+export function remember(g, me, foe = g.units.filter(u => foes(g, u.p, me.i) && !g.players[u.p].out && sees(g, me.team, u))) {
+  const mem = (me.mem ??= {}), alive = new Set(foe.map(u => u.id)); for (const u of foe) mem[u.id] = { c: u.c, k: u.k.id, p: u.p, hp: u.hp, day: g.day };
+  for (const id of Object.keys(mem)) if (!alive.has(+id) && (g.day - mem[id].day > 3 || (g.grid[mem[id].c] && g.grid[mem[id].c].p === me.i))) delete mem[id];
+  return mem;
+}
+
 class Mind {
   constructor(g, level) {
     this.g = g; this.me = g.players[g.turn]; this.P = typeof level === 'object' ? temper(this.me.cos[this.me.on].id, level) : level === 'hard' ? temper(this.me.cos[this.me.on].id) : LEVELS[level] ?? LEVELS.normal; this.team = this.me.team; this.walks = new Map(); this.salt = (g.rng ^ (g.day * 7919)) >>> 0;
@@ -135,10 +142,8 @@ class Mind {
     const g = this.g, G = g.geo, me = this.me; if (this.seen === g.tick) return; this.seen = g.tick; this.planned = this.crowded = -1;
     this.mine = g.units.filter(u => u.p === me.i);
     this.foe = g.units.filter(u => foes(g, u.p, me.i) && !g.players[u.p].out && sees(g, this.team, u));
-    if (g.fog) {                                             // 记住见过的，三天没再见就忘
-      const mem = (me.mem ??= {}), alive = new Set(this.foe.map(u => u.id));
-      for (const u of this.foe) mem[u.id] = { c: u.c, k: u.k.id, p: u.p, hp: u.hp, day: g.day };
-      for (const id of Object.keys(mem)) if (!alive.has(+id) && (g.day - mem[id].day > 3 || (g.grid[mem[id].c] && g.grid[mem[id].c].p === me.i))) delete mem[id];
+    if (g.fog) {
+      const mem = remember(g, me, this.foe), alive = new Set(this.foe.map(u => u.id));
       this.ghosts = Object.entries(mem).filter(([id]) => !alive.has(+id)).map(([id, m]) => ({ id: +id, k: U[m.k], c: m.c, p: m.p, hp: m.hp, fuel: 99, ammo: 9, hits: 0, moved: true, ghost: true }));
     } else this.ghosts = [];
     // 家底比对面厚就胆大，该收尾时别磨蹭；落了下风就缩一点

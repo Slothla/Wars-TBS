@@ -1,7 +1,7 @@
 // 棋谱：开局条件加上从头到尾的每一步。规则里没有别的随机，照着再走一遍，局面一模一样。
 // 用来把真人的局交给写 AI 的人看：机器人互打照不出来的毛病，得看人是怎么赢的。node tools/replay.mjs 能读。
 import { MAPS } from '../data/maps.js';
-import { newGame, dump, load } from './game.js';
+import { newGame, dump, load, clone } from './game.js';
 import { begin, play } from './play.js';
 import { reach, pathTo } from './move.js';
 import { squeeze, stretch } from './zip.js';
@@ -35,6 +35,15 @@ export function replay(tape, look = () => {}) {
   const g = opening(tape);
   for (const [i, line] of tape.cmds.entries()) { const cmd = read(g, line); if (look(g, cmd, i) === false) break; play(g, cmd); } return g;
 }
+
+// 从头走一遍，记下每回轮到 p 时的局面：第几天、走到第几步。退回某天就从这里头挑。end 是走到底的局面。
+// look 每走一步之前叫一次：电脑在战雾里的记性不在棋谱里，得有人替它一路看着
+export function turns(tape, p, look = () => {}) {
+  const g = opening(tape), at = []; let last = 0; const see = n => { if (g.turn === p && !g.over && !g.players[p].out && g.day !== last) at.push({ day: last = g.day, n, g: clone(g) }); }; see(0);
+  tape.cmds.forEach((l, i) => { look(g); play(g, read(g, l)); see(i + 1); }); return { at, end: g };
+}
+// 裁到第 n 步，记一笔：第几步上，从第几天退回到第几天。以前退过的，落在裁掉那段里就算在第 n 步。看棋谱的人得知道这局退过
+export const cut = (tape, n, from, to) => ({ ...tape, cmds: tape.cmds.slice(0, n), ...(tape.by ? { by: tape.by.filter(([k]) => k <= n) } : {}), back: [...(tape.back ?? []).map(([k, a, b]) => [Math.min(k, n), a, b]), [n, from, to]] });
 
 // 压成一串字，好复制好粘贴
 export const toText = async tape => MARK + await squeeze(tape);

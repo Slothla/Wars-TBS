@@ -22,30 +22,30 @@ export function story(g, who, you) {
   return { at: ahead + 1, text: ahead < 0 ? `${me}兵力从头到尾都没追上${foe}。` : `${me}${day(ahead + 1)}起兵力落后，再没追上${foe}。` };
 }
 
-// 默认停在最该看的那天，手指或鼠标划过去看别的天，左右键也行
-export function curve(g, { at, name }) {
-  const rows = g.log, last = rows.length - 1, top = Math.max(...rows.flatMap(r => r.slice(1).map(v => v ?? 0)), 1000), step = nice(top), max = Math.ceil(top / step) * step;
-  const read = el('div', { class: 'read', 'aria-live': 'polite' }), box = el('div', { class: 'plot', tabindex: '0', role: 'group', 'aria-label': '每天的兵力曲线，左右键看别的天' }), key = at; let W = 0, H = 0, X, Y, line, dots = [];
-  const label = i => (i === last ? '终局' : `第 ${rows[i][0]} 天`);
+// 默认停在最该看的那天，手指或鼠标划过去看别的天，左右键也行。sides 是画哪几家：战雾里没打完的局只画得了自己。
+// onpick 是要挑一天的时候用的：手指划到哪天、鼠标点了哪天，就报哪天；鼠标只是路过不算
+export function curve(g, { at, name, sides = g.players, onpick = null }) {
+  const rows = g.log, last = rows.length - 1, over = !!g.over, top = Math.max(...rows.flatMap(r => sides.map(p => r[p.i + 1] ?? 0)), 1000), step = nice(top), max = Math.ceil(top / step) * step;
+  const read = el('div', { class: 'read', 'aria-live': 'polite' }), box = el('div', { class: 'plot', tabindex: '0', role: 'group', 'aria-label': '每天的兵力曲线，左右键看别的天' }); let key = at, W = 0, H = 0, X, Y, line, dots = [];
+  const label = i => (over && i === last ? '终局' : `第 ${rows[i][0]} 天`);
   const show = i => {
-    at = i; read.replaceChildren(el('b', {}, label(i)), ...g.players.map(p => el('span', {}, el('i', { style: `background:${ARMIES[p.i].color}` }), el('small', {}, name(p)), rows[i][p.i + 1] === null ? '出局' : `¥${money(rows[i][p.i + 1])}`)));
-    if (!line) return; line.setAttribute('x1', X(i)); line.setAttribute('x2', X(i)); dots.forEach((d, p) => { const v = rows[i][p + 1]; d.style.display = v === null ? 'none' : ''; if (v !== null) { d.setAttribute('cx', X(i)); d.setAttribute('cy', Y(v)); } });
+    at = i; read.replaceChildren(el('b', {}, label(i)), ...sides.map(p => el('span', {}, el('i', { style: `background:${ARMIES[p.i].color}` }), el('small', {}, name(p)), rows[i][p.i + 1] === null ? '出局' : `¥${money(rows[i][p.i + 1])}`)));
+    if (!line) return; line.setAttribute('x1', X(i)); line.setAttribute('x2', X(i)); dots.forEach((d, k) => { const v = rows[i][sides[k].i + 1]; d.style.display = v === null ? 'none' : ''; if (v !== null) { d.setAttribute('cx', X(i)); d.setAttribute('cy', Y(v)); } });
   };
   const draw = () => {
     W = box.clientWidth; H = box.clientHeight; if (!W || !H) return; const L = 46, R = 24, T = 10, B = 24, s = svg('svg', { width: W, height: H, 'aria-hidden': 'true' });
     X = i => L + (W - L - R) * (last ? i / last : 0); Y = v => T + (H - T - B) * (1 - v / max);
     for (let v = 0; v <= max; v += step) { s.append(svg('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: v ? 'grid' : 'base' }), svg('text', { x: L - 7, y: Y(v) + 4, 'text-anchor': 'end' }, short(v))); }
     const every = [1, 2, 5, 10, 20].find(k => (W - L - R) / last * k >= 30) ?? 20, first = rows[0][0];
-    rows.forEach((r, i) => { if (i === last ? true : r[0] === first || (r[0] % every === 0 && X(i) - X(0) > 34 && X(last) - X(i) > 30)) s.append(svg('text', { x: X(i), y: H - 6, 'text-anchor': 'middle' }, i === last ? '终局' : i ? r[0] : `第 ${r[0]} 天`)); });
+    rows.forEach((r, i) => { if (i === last ? true : r[0] === first || (r[0] % every === 0 && X(i) - X(0) > 34 && X(last) - X(i) > 30)) s.append(svg('text', { x: X(i), y: H - 6, 'text-anchor': 'middle' }, over && i === last ? '终局' : i ? r[0] : `第 ${r[0]} 天`)); });
     line = svg('line', { y1: T, y2: H - B, class: 'cross' }); s.append(line);
-    const ends = g.players.map(p => { const n = rows.findLastIndex(r => r[p.i + 1] !== null); return n < 0 ? null : { p, n, x: X(n), y: Y(rows[n][p.i + 1]) }; }).filter(Boolean);
-    g.players.forEach(p => s.append(svg('path', { d: rows.map((r, i) => (r[p.i + 1] === null ? '' : `L${X(i).toFixed(1)} ${Y(r[p.i + 1]).toFixed(1)}`)).join('').replace('L', 'M'), class: 'ln', stroke: ARMIES[p.i].color })));
+    const ends = sides.map(p => { const n = rows.findLastIndex(r => r[p.i + 1] !== null); return n < 0 ? null : { p, n, x: X(n), y: Y(rows[n][p.i + 1]) }; }).filter(Boolean);
+    sides.forEach(p => s.append(svg('path', { d: rows.map((r, i) => (r[p.i + 1] === null ? '' : `L${X(i).toFixed(1)} ${Y(r[p.i + 1]).toFixed(1)}`)).join('').replace('L', 'M'), class: 'ln', stroke: ARMIES[p.i].color })));
     ends.forEach(e => { if (!ends.some(o => o !== e && Math.abs(o.x - e.x) < 16 && Math.abs(o.y - e.y) < 15)) s.append(svg('text', { x: e.x + 9, y: Math.min(e.y + 5, H - B - 3), class: 'who' }, ARMIES[e.p.i].name[0])); });
-    dots = g.players.map(p => { const c = svg('circle', { r: 5, class: 'dot', fill: ARMIES[p.i].color }); s.append(c); return c; }); box.replaceChildren(s); show(at);
+    dots = sides.map(p => { const c = svg('circle', { r: 5, class: 'dot', fill: ARMIES[p.i].color }); s.append(c); return c; }); box.replaceChildren(s); show(at);
   };
-  const pick = e => { const x = e.clientX - box.getBoundingClientRect().left; show(Math.max(0, Math.min(last, Math.round((x - 46) / (W - 70) * last)))); };
-  box.addEventListener('pointerdown', pick); box.addEventListener('pointermove', pick); box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') show(key); });
-  box.addEventListener('keydown', e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); show(Math.max(0, Math.min(last, at + d))); } });
-  new ResizeObserver(draw).observe(box); show(at);
-  return el('div', { class: 'curve' }, read, box);
+  const pin = i => { key = Math.max(0, Math.min(last, i)); show(key); onpick?.(rows[key][0]); }, under = e => Math.max(0, Math.min(last, Math.round((e.clientX - box.getBoundingClientRect().left - 46) / (W - 70) * last)));
+  box.addEventListener('pointerdown', e => pin(under(e))); box.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons) show(under(e)); else pin(under(e)); }); box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') show(key); });
+  box.addEventListener('keydown', e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); pin(key + d); } });
+  new ResizeObserver(draw).observe(box); show(at); const all = el('div', { class: 'curve' }, read, box); all.step = d => pin(key + d); all.pin = pin; return all;
 }
