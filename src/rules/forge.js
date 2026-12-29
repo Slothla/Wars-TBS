@@ -3,7 +3,7 @@
 import { TERRAIN, T } from '../data/terrain.js';
 import { geo, rand } from './board.js';
 import { blank, dab, mirrors, toMap } from './draft.js';
-import { check } from './maps.js';
+import { check, hooked } from './maps.js';
 
 export const TASTES = [['plain', '平原'], ['river', '隔河'], ['hills', '山地'], ['bay', '海湾'], ['isles', '群岛']];
 export const SIZES = { small: ['小', 13, 10], mid: ['中', 18, 14], big: ['大', 24, 16], four: ['四人', 20, 20] };
@@ -13,18 +13,18 @@ const SAY = { plain: ['一马平川，谁的坦克多谁说了算', '村子散�
 export function forge({ w, h, taste = 'plain', sym = 'turn', seed = 1, tries = Math.max(10, Math.min(30, Math.round(4300 / (w * h)))) }) {
   const r = { rng: seed | 0 }; let best = null, top = -1e9;
   for (let k = 0; k < tries; k++) { let d; try { d = once(w, sym === 'quad' ? w : h, taste, sym, () => rand(r)); } catch { continue; } if (!d) continue; const s = mark(d, taste); if (s > top) { top = s; best = d; } }
-  if (!best) return null; const pick = list => list[Math.floor(rand(r) * list.length)];
+  if (!best || top <= -1e7) return null; const pick = list => list[Math.floor(rand(r) * list.length)];
   best.name = pick(HEAD) + pick(TAIL[taste]); best.say = pick(SAY[taste]); best.score = top; return best;
 }
 
 function once(w, h, taste, sym, R) {
-  const d = blank(w, h, sym), G = geo(w, h), n = w * h, all = [...Array(n).keys()], share = n / d.seats, id = c => TERRAIN[d.t[c]].id, wet = c => !!TERRAIN[d.t[c]].wet, pick = list => list[Math.floor(R() * list.length)], cheb = (a, b) => Math.max(Math.abs(G.X[a] - G.X[b]), Math.abs(G.Y[a] - G.Y[b]));
+  const d = blank(w, h, sym), G = geo(w, h), n = w * h, all = [...Array(n).keys()], share = n / d.seats, quad = sym === 'quad', id = c => TERRAIN[d.t[c]].id, wet = c => !!TERRAIN[d.t[c]].wet, pick = list => list[Math.floor(R() * list.length)], cheb = (a, b) => Math.max(Math.abs(G.X[a] - G.X[b]), Math.abs(G.Y[a] - G.Y[b]));
   const set = (c, t, who = -1) => dab(d, c, { t, who }), twin = c => mirrors(d, c)[1][0], big = share > 170, small = share < 75;
   // 一层对称的起伏，每格换算成“比百分之几的格子高”，要占多大地方就说多少
   const layer = (size, ridge = false) => {
     const ox = R() * 900, oy = R() * 900, k = R() * 9999 | 0, spot = (i, j) => { let q = Math.imul(i * 374761393 + j * 668265263 + k, 1274126177); q ^= q >>> 13; q = Math.imul(q, 1103515245); return ((q ^ (q >>> 16)) >>> 0) / 4294967296; };
     const at = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, s = t => t * t * (3 - 2 * t), a = spot(i, j) + (spot(i + 1, j) - spot(i, j)) * s(u), b = spot(i, j + 1) + (spot(i + 1, j + 1) - spot(i, j + 1)) * s(u); return a + (b - a) * s(v); };
-    const raw = all.map(c => { const x = G.X[c], y = G.Y[c], v = at(x / size + ox, y / size + oy) + 0.45 * at(x / size * 2.3 + oy, y / size * 2.3 + ox); return ridge ? -Math.abs(v - 0.72) : v; }), even = all.map(c => { const m = mirrors(d, c); return m.reduce((s, [x]) => s + raw[x], 0) / m.length; });
+    const raw = all.map(c => { const x = G.X[c], y = G.Y[c], v = at(x / size + ox, y / size + oy) + 0.45 * at(x / size * 2.3 + oy, y / size * 2.3 + ox); return ridge ? -Math.abs(v - 0.72) : v; }), even = all.map(c => { const m = mirrors(d, c).map(([x]) => x); if (quad) m.push(...m.map(x => G.at(G.Y[x], G.X[x]))); return m.reduce((s, x) => s + raw[x], 0) / m.length; });      // 四人图再翻个面，山水就没有“朝哪边拐”这回事了
     const order = [...all].sort((a, b) => even[a] - even[b]), rank = Array(n); order.forEach((c, i) => { rank[c] = i / n; }); return rank;
   };
   // 从 a 到 b 走一条最省的路，cost 说每格多难走
@@ -47,10 +47,10 @@ function once(w, h, taste, sym, R) {
     for (const c of all) { const near = Math.min(...blobs.flatMap(([b, s]) => mirrors(d, b).map(([x]) => Math.hypot(G.X[x] - G.X[c], (G.Y[x] - G.Y[c]) * 1.12) / s))); if (near + (rough[c] - 0.5) * 0.5 > 1) set(c, 'sea'); }
   }
   if (taste === 'river') {
-    const wind = layer(2.2), tall = h > w * 1.15, end = tall ? G.at(w - 1, h * (0.12 + R() * 0.3) | 0) : G.at(Math.min(w - 2, w * (0.46 + R() * 0.3) | 0), 0), way = route(mid, end, c => 1 + wind[c] * 3.4 + (cheb(c, hq) < 4 ? 40 : 0) + (cheb(c, foe) < 4 ? 40 : 0)); if (!way) return null;
-    for (const c of [...way, ...(route(mid, twin(mid), () => 1) ?? [])]) { set(c, 'river'); if (big && R() < 0.3) for (const x of G.nb[c]) if (R() < 0.35 && cheb(x, hq) > 3) set(x, 'river'); }
+    const wind = layer(2.2), tall = h > w * 1.15, end = tall ? G.at(w - 1, h * (0.12 + R() * 0.3) | 0) : G.at(Math.min(w - 2, w * (0.46 + R() * 0.3) | 0), 0), way = quad ? all.filter(c => G.X[c] === G.X[mid] && G.Y[c] <= G.Y[mid]) : route(mid, end, c => 1 + wind[c] * 3.4 + (cheb(c, hq) < 4 ? 40 : 0) + (cheb(c, foe) < 4 ? 40 : 0)); if (!way) return null;
+    for (const c of [...way, ...(route(mid, twin(mid), () => 1) ?? [])]) { set(c, 'river'); if (big && !quad && R() < 0.3) for (const x of G.nb[c]) if (R() < 0.35 && cheb(x, hq) > 3) set(x, 'river'); }
   }
-  if (taste === 'plain' && R() < 0.35 && !small) { const pond = layer(3); for (const c of all) if (pond[c] > 0.955 && cheb(c, hq) > 3 && cheb(c, foe) > 3) set(c, 'river'); }
+  if (taste === 'plain' && !quad && R() < 0.35 && !small) { const pond = layer(3); for (const c of all) if (pond[c] > 0.955 && cheb(c, hq) > 3 && cheb(c, foe) > 3) set(c, 'river'); }
   // 太小的水坑填掉，太小的礁盘也填掉
   { const seen = new Set(); for (const c of all) if (id(c) === 'sea' && !seen.has(c)) { const list = [c]; seen.add(c); for (const x of list) for (const y of G.nb[x]) if (id(y) === 'sea' && !seen.has(y)) { seen.add(y); list.push(y); } if (list.length < 9) for (const x of list) set(x, 'plain'); } }
   const hill = layer(taste === 'hills' ? 2.6 : 2.1, taste === 'hills'), tree = layer(1.7), high = { plain: 0.93, river: 0.91, hills: 0.79, bay: 0.92, isles: 0.93 }[taste], leafy = { plain: 0.8, river: 0.81, hills: 0.83, bay: 0.82, isles: 0.82 }[taste];
@@ -70,7 +70,12 @@ function once(w, h, taste, sym, R) {
   // much：这条路修多少。0 是只求走得通：山推平，河搭桥，别的不动
   const pave = (way, much = 1) => { let on = true; for (const c of way) { if (R() < 0.25) on = R() < much; if (held(c)) continue; if (['river', 'sea', 'reef'].includes(id(c))) set(c, 'bridge'); else if (much && on) set(c, 'road'); else if (id(c) === 'mount') set(c, 'plain'); } };
   const side = c => Math.abs(G.dist(c, hq) - Math.min(...mirrors(d, c).slice(1).map(([x]) => G.dist(x, hq)))), belt = all.filter(c => !held(c) && id(c) !== 'sea' && side(c) <= 3), jog = c => step(c) + R() * 0.9;
-  if (taste !== 'isles') {
+  // 四人图的路不能随便拐：转四次，四条胳膊朝同一边拐就成了不该有的形状。所以只修三样，圈、直着通到中间的、斜着通到中间的
+  if (quad && taste !== 'isles') {
+    const q = w >> 1, on = (x, y) => G.at(x, y), ring = k => { const l = []; for (let i = k; i < q; i++) l.push(on(i, k), on(k, i)); return l; }, spoke = k => { const l = []; for (let y = k; y < q; y++) l.push(on(q - 1, y)); return l; }, slant = (a, b) => { const l = []; for (let i = a; i <= b; i++) l.push(on(i, i), ...(i < b ? [on(i + 1, i)] : [])); return l; };
+    const out = 3, inn = q - 3 - (R() * 2 | 0), pickOne = taste === 'bay' ? 1 : R() * 3 | 0; for (const c of all) if (cheb(c, mid) <= 1 && id(c) === 'mount') set(c, 'plain');
+    pave(pickOne === 0 ? [...ring(out), ...spoke(out)] : pickOne === 1 ? [...ring(inn), ...slant(out, inn)] : [...ring(out), ...(inn > out + 2 ? ring(inn) : spoke(out))]);
+  } else if (taste !== 'isles') {
     const hub = mirrors(d, mid).map(([x]) => x), core = G.at(G.X[mid] + (w % 2 ? 0 : 1), G.Y[mid]); if (!small || R() < 0.5) { const a = route(works[0], mid, jog); if (a) pave([...a, core, ...hub], 0.95); }
     for (let k = small || R() < 0.4 ? 1 : 2, much = [0, 0.6, 0.15]; k > 0; k--) { const m = pick(belt.filter(c => hub.every(x => G.dist(x, c) >= (small ? 4 : 5 + (k === 1 && big ? 3 : 0))) && G.X[c] > 0 && G.Y[c] > 0 && G.X[c] < w - 1 && G.Y[c] < h - 1)); if (m === undefined) continue; const a = route(works[1], m, jog), b = route(m, twin(works[k % 2]), jog); if (a && b) pave([...a, ...b], much[k]); }
   }
@@ -96,7 +101,7 @@ function once(w, h, taste, sym, R) {
 
 // 一张图像不像样，越高越好。坏得没法玩的直接垫底
 function mark(d, taste) {
-  const m = toMap(d), faults = check(m); if (faults.some(f => !f.soft)) return -1e6; let s = -faults.length * 6;
+  if (d.sym === 'quad' && hooked(d).length) return -1e7; const m = toMap(d), faults = check(m); if (faults.some(f => !f.soft)) return -1e6; let s = -faults.length * 6;
   const G = geo(d.w, d.h), n = d.t.length, id = c => TERRAIN[d.t[c]].id, hq = d.t.findIndex((k, c) => k === T.hq && d.own[c] === 0), foe = d.t.findIndex((k, c) => k === T.hq && d.own[c] === d.seats / 2), dry = d.t.filter(k => !TERRAIN[k].wet).length;
   // 坦克从这家到那家要走多远，有几条互不相干的路
   const shut = new Set(), way = () => { const from = new Map([[hq, -1]]), list = [hq]; for (const c of list) { if (c === foe) break; for (const x of G.nb[c]) if (!from.has(x) && !shut.has(x) && TERRAIN[d.t[x]].cost.tread) { from.set(x, c); list.push(x); } } if (!from.has(foe)) return null; const out = []; for (let c = foe; c >= 0; c = from.get(c)) out.push(c); return out; };

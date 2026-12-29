@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAPS } from '../src/data/maps.js';
 import { TERRAIN, T } from '../src/data/terrain.js';
-import { unfold, inspect, check, linked } from '../src/rules/maps.js';
+import { unfold, inspect, check, hooked, linked } from '../src/rules/maps.js';
 import { SYMS, blank, copy, dab, fill, fromMap, mirrors, reshape, toMap } from '../src/rules/draft.js';
 import { forge, SIZES, TASTES } from '../src/rules/forge.js';
 import { seal, unseal, scan, prompt } from '../src/rules/scribe.js';
@@ -26,6 +26,13 @@ test('怎么乱涂都两边一样，正中间那格归不了任何人', () => {
 });
 test('随机出的图：都能玩，同一个种子同一张', () => {
   for (const [size, [, w, h]] of Object.entries(SIZES)) for (const [taste] of TASTES) for (const seed of [1, 77]) { const go = () => forge({ w, h, taste, sym: size === 'four' ? 'quad' : 'turn', seed, tries: 6 }), d = go(); assert.ok(d, `${size} ${taste} ${seed} 没出来`); const m = toMap(d); assert.deepEqual(inspect(m), [], `${size} ${taste} ${seed}`); assert.equal(toMap(go()).id, m.id); assert.ok(m.name && m.say); newGame({ map: m, seats: Array(m.seats).fill({ cos: ['liv'] }) }); }
+});
+test('四人图中间的路不往一边拐：转四次拼出来，会像个不该有的标志', () => {
+  const bent = { name: '试', fold: 'quad', rows: ['.........', '.H.......', '.........', '.........', '.........', '.....--..', '.....-...', '.....-...', '.....---.'], own: [[1, 1, 1]], units: [] }, turn = m => ({ ...m, rows: m.rows.map((r, y) => [...r].map((_, x) => m.rows[x][y]).join('')) });
+  assert.ok(hooked(unfold(bent)).length, '认得出'); assert.ok(hooked(unfold(turn(bent))).length, '反着拐也认得出'); assert.ok(check(bent).some(f => f.soft && f.text.includes('标志')));
+  for (const m of MAPS) assert.equal(hooked(unfold(m)).length, 0, m.name);
+  for (const [taste] of TASTES) for (let seed = 1; seed <= 12; seed++) { const d = forge({ w: seed % 2 ? 20 : 16, h: 20, taste, sym: 'quad', seed: seed * 31, tries: 4 }); if (!d) continue; assert.equal(hooked(d).length, 0, `${taste} ${seed}`);
+    const s = d.w, path = c => ['road', 'bridge', 'river'].includes(TERRAIN[d.t[c]].id), inner = c => Math.max(Math.abs(c % s - (s - 1) / 2), Math.abs((c / s | 0) - (s - 1) / 2)) <= s / 2 - 4; d.t.forEach((k, c) => { if (!path(c) || !inner(c)) return; const x = s - 1 - c % s, y = c / s | 0; assert.ok([-1, 0, 1].some(i => [-1, 0, 1].some(j => { const q = (y + j) * s + x + i; return path(q) || TERRAIN[d.t[q]].hold || d.t[q] === T.silo; })), `${taste} ${seed} 左右对不上`); }); }
 });
 test('分享码来回一趟不变样，乱七八糟的码不会混进来', async () => { for (const m of [toMap(fromMap(MAPS[3])), toMap(forge({ w: 20, h: 20, sym: 'quad', taste: 'bay', seed: 9, tries: 6 }))]) { const y = await unseal(`看我的图 ${await seal(m)} ！`); assert.equal(y.id, m.id); assert.equal(y.name, m.name); } await assert.rejects(unseal('WARSMAP1:AAAA')); });
 test('模型画歪了也读得出来，补了什么说得清', () => {

@@ -50,6 +50,24 @@ export function unfold(m) {
 // 哪一格，按沙盘边框上印的写：B3 是第二列第三行
 export const sign = (w, c) => { const x = c % w; return (x > 25 ? 'A' : '') + String.fromCharCode(65 + x % 26) + (((c / w) | 0) + 1); };
 
+// 四人图是转四次拼出来的：正中间伸出去的四条路（河也算）要是都朝同一边拐，看着就是那个谁也不想看见的标志，换个方向也一样。
+// 拐成丁字、直着走到头、连成一圈都没事。返回惹事的那几格，没有就是空的
+export function hooked(b) {
+  const s = b.w, m = (s - 1) / 2; if (b.h !== s || s < 8) return [];
+  for (const kinds of [['road', 'bridge'], ['river']]) {
+    const cells = [], turns = [0, 1, 2, 3].map(k => {                                          // 转四次，每次都当成朝上看
+      const at = (x, y) => { for (let i = 0; i < k; i++) [x, y] = [s - 1 - y, x]; return y * s + x; }, on = (x, y) => x >= 0 && y >= 0 && x < s && y < s && kinds.includes(TERRAIN[b.t[at(x, y)]].id), run = (x, y, d) => { let n = 0; while (on(x + d * (n + 1), y)) n++; return n; };
+      for (let x = Math.ceil(m - 1.5); x <= m + 1.5; x++) {
+        let y = Math.floor(m); if (!on(x, y)) y--; if (!on(x, y)) continue; const from = y; while (on(x, y - 1)) y--; if (from - y < 1 || m - y < 2) continue;                      // 贴着正中间打转的小圈不算
+        const l = run(x, y, -1), r = run(x, y, 1); if (Math.max(l, r) >= 2 && !Math.min(l, r)) { for (let i = y; i <= from; i++) cells.push(at(x, i)); for (let i = 1; i <= Math.max(l, r); i++) cells.push(at(x + (l ? -i : i), y)); return l ? -1 : 1; }
+      }
+      return 0;
+    });
+    if (turns[0] && turns.every(t => t === turns[0])) return cells;
+  }
+  return [];
+}
+
 // 体检：手画的、随机出的、模型画的，都要过这一关。返回一串 { text 毛病, cells 在哪几格, soft 能玩但是最好改改 }
 export function check(m) {
   const out = [], bad = (text, cells = [], soft = false) => out.push({ text, cells, soft });
@@ -58,6 +76,7 @@ export function check(m) {
   const flood = (from, walk) => { const seen = new Set(from), list = [...from]; for (const c of list) for (const n of G.nb[c]) if (!seen.has(n) && TERRAIN[b.t[n]].cost[walk]) { seen.add(n); list.push(n); } return seen; };
   const count = p => ['hq', 'city', 'factory', 'airport', 'port', 'tower'].map(id => of(p, id).length).join('/');
   if (b.w < 8 || b.h < 8 || b.w > 40 || b.h > 40) bad('边长要在 8 到 40 之间');
+  { const c = hooked(b); if (c.length) bad('正中间四条路都朝同一边拐，转四次看着像个不该有的标志。把拐出去的那段拆了，或者连成一圈', c, true); }
   const taken = new Set();
   for (const [p, kind, c] of b.units) {
     const k = UNITS.find(u => u.id === kind);
