@@ -35,7 +35,7 @@ const spotted = (g, u, c) => g.geo.nb[c].some(n => g.grid[n] && g.grid[n] !== u 
 export function atkOf(g, u, foe, uc, fc, { back = false, run = 0, day = g.day } = {}) {
   const p = g.players[u.p], co = coOf(p);
   let n = 100 + tally(g).tower[u.p] * TOWER_ATK + (p.pow ? POWER_BONUS : 0);
-  if (co.atk) n += co.atk({ u, foe, lv: p.pow, back, run, wet: soaked(g, co, uc, day), hold: tally(g).all[u.p], many: g.players.length > 2, by: !!foe && spotted(g, u, fc) });
+  if (co.atk) n += co.atk({ u, foe, lv: p.pow, back, run, wet: soaked(g, co, uc, day), hold: tally(g).all[u.p], by: !!foe && spotted(g, u, fc) });
   return n;
 }
 export function defOf(g, u, uc, day = g.day, less = 0) {

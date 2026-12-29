@@ -7,8 +7,8 @@ import { reach, pathTo } from './move.js';
 import { squeeze, stretch } from './zip.js';
 
 // 规则或者指挥官的数字改了就加一，在 CHANGED 里记下改了谁（null 是大家都受影响）：旧棋谱照新规则走，走着走着就对不上了，得拿当时的代码读。没有那几位的局不受影响，照样读得通
-export const RULES = 12;
-const CHANGED = { 2: null, 3: ['heron'], 4: ['heron'], 5: ['lucky'], 6: ['tide'], 7: ['echo', 'tag'], 8: ['bjorn', 'mil', 'dash'], 9: ['tide', 'echo', 'tag', 'mil'], 10: ['tide'], 11: ['echo', 3], 12: ['tag', 3] };      // 后面带个数字的，是说几家以上的局才受影响
+export const RULES = 13;
+const CHANGED = { 2: null, 3: ['heron'], 4: ['heron'], 5: ['lucky'], 6: ['tide'], 7: ['echo', 'tag'], 8: ['bjorn', 'mil', 'dash'], 9: ['tide', 'echo', 'tag', 'mil'], 10: ['tide'], 11: ['echo', 3], 12: ['tag', 3], 13: ['tag', 3] };      // 后面带个数字的，是说几家以上的局才受影响
 export const fits = tape => { for (let v = (tape.v ?? 1) + 1; v <= RULES; v++) { const c = CHANGED[v]; if (!c || (tape.seats.length >= (c.find(x => x > 0) ?? 0) && tape.seats.some(s => s.cos.some(id => c.includes(id))))) return false; } return true; };
 const MARK = 'WARS1:';
 // extra 是后手补偿送哪几队，一起记下来：图上哪天改了送法，旧棋谱照样走得通。早先的棋谱没有这一项，那时候这两张图是这么送的
