@@ -118,6 +118,9 @@ export function truce(g, p) {
   return { off: off.i, heat: heat[off.i], top: g.players.find(q => !q.out && q !== p && q !== off).i };
 }
 
+// 司令部值多少。丢了这局就没了，所以比什么都贵
+const HOME = 200000;
+
 const FADE = [];                                                             // 路远打的折，按走几步存着，免得反复算乘方
 
 class Mind {
@@ -214,6 +217,31 @@ class Mind {
     return v;
   }
 
+  // ── 守家 ──
+  // on 是正踩在我司令部上的敌人步兵，late 是不管他下回合就占完；come 是下回合走得上来的，rush 是里头有人一回合就能占完（塔格开大招）；hands 是我有几队下回合打得着司令部门口
+  siege() {
+    const g = this.g; if (this.alarm?.tick === g.tick) return this.alarm; const out = this.alarm = { tick: g.tick, on: null, late: false, come: [], rush: false, hands: null }, hq = this.hq; if (hq < 0 || !this.P.gun) return out;
+    const o = g.grid[hq]; if (o && o.k.foot && this.foe.includes(o)) { out.on = o; out.late = this.takes(o, o.hp) >= CAPTURE - g.cap[hq]; }
+    for (const e of this.foe) {
+      if (!e.k.foot || e === o) continue; const way = far(g, e.k.walk, hq), move = moveOf(g, e), quick = this.takes(e, e.hp) >= CAPTURE; if (way[e.c] > move + 2) continue;
+      if (quick ? way[e.c] > move + (coOf(g.players[e.p]).move?.(e.k, 2) ?? 0) : !this.walk(e).list.some(c => (c === hq || (o && g.geo.dist(c, hq) === 1)) && this.walk(e).cost[c] + (c === hq ? 0 : 1) <= move)) continue;      // 路上有我的人挡着就不算；一回合占得完的，挡着也得防
+      out.come.push(e); if (quick) out.rush = true;
+    }
+    return out;
+  }
+  // 这队敌人剩 hp 的时候，占一回合推多少。攒满大招的按开了算
+  takes(e, hp) { if (hp <= 0) return 0; const p = this.g.players[e.p], s = p.cos[p.on]; return coOf(p).grab?.(e.k, stars(s) >= starsNeeded(s, 2) ? 2 : 0) ?? ten(hp); }
+  // 站在 c，下回合打不打得着司令部门口
+  covers(u, c) { return !!u.k.range && !(u.k.id === 'sam' || u.k.id === 'carrier') && (u.k.indirect ? this.g.geo.dist(c, this.hq) >= u.k.range[0] && this.g.geo.dist(c, this.hq) <= u.k.range[1] : far(this.g, u.k.walk, this.hq)[c] <= u.k.move + 1); }
+  hands(u) { const s = this.siege(); s.hands ??= this.mine.filter(x => x.c >= 0 && this.covers(x, x.c)); return s.hands.length - (s.hands.includes(u) ? 1 : 0); }
+  // 打司令部上那队值多少：打死，或者打到他下回合占不完。x 是这一下的估算
+  save(e, x) {
+    const s = this.siege(); if (s.on !== e) return s.come.includes(e) ? (x.kill + (1 - x.kill) * 0.4 * Math.min(1, x.give / e.hp)) * (s.rush ? HOME * 0.2 : 7000) : 0;
+    const left = e.hp - x.give * 0.9, part = Math.min(1, x.give / e.hp), stop = Math.max(x.kill, left > 0 && this.takes(e, left) < CAPTURE - this.g.cap[this.hq] ? 0.95 : 0); return HOME * (s.late ? stop + (1 - stop) * 0.25 * part : 0.2 * part);
+  }
+  // 站在 c 对守家有没有用：堵在司令部上，或者留在够得着的地方。已经有两队够得着就不用再留人
+  keepHome(u, c) { const s = this.siege(); if (!s.come.length && !s.on) return 0; if (c === this.hq) return (s.rush ? HOME * 0.5 : 9000) * (0.4 + 0.6 * u.hp / 100); return this.hands(u) < 2 && this.covers(u, c) ? 5000 * u.hp / 100 : 0; }
+
   propValue(c) {
     const g = this.g, t = terrain(g, c), own = g.own[c], base = { hq: 7000, city: 5500, factory: 9000, airport: 6500, port: 6000, tower: 5000 }[t.id] ?? 0;
     return base * (own >= 0 ? this.P.foe * this.heat[own] : 1) * this.P.greed;
@@ -255,7 +283,7 @@ class Mind {
     for (const [v, u, c] of pairs) if (!taken.has(c) && !set.has(u)) { taken.add(c); set.add(u); goals.set(u, [[c, this.propValue(c), 0]]); }
     // 谁在占我的地盘
     const thieves = this.foe.filter(e => e.k.foot && terrain(g, e.c).hold && g.own[e.c] === me.i), home = this.mine[0] && g.own.findIndex((o, c) => o === me.i && g.t[c] === T.hq);
-    const enemyHq = []; for (let c = 0; c < G.n; c++) if (g.t[c] === T.hq && g.own[c] >= 0 && foes(g, g.own[c], me.i) && this.heat[g.own[c]] > 0.05) enemyHq.push(c);
+    const danger = this.siege(), enemyHq = []; for (let c = 0; c < G.n; c++) if (g.t[c] === T.hq && g.own[c] >= 0 && foes(g, g.own[c], me.i) && this.heat[g.own[c]] > 0.05) enemyHq.push(c);
     for (const u of this.mine) {
       const list = goals.get(u) ?? []; goals.set(u, list);
       if (u.k.range) for (const e of this.prey.concat(this.pact ? this.ghosts.filter(e => this.want(e) > 0.05) : this.ghosts)) {
@@ -266,6 +294,7 @@ class Mind {
       }
       if (u.k.range && !u.k.foot) for (const c of enemyHq) list.push([c, 1200 + u.k.cost * 0.12, 1]);
       if (u.k.foot) for (const c of enemyHq) list.push([c, 1500, 0]);
+      if (u.k.range && (danger.on || (danger.come.length && this.hands(u) < 2))) list.push([this.hq, danger.on ? 30000 : 6000, u.k.range[1]]);      // 家里着火了，都往回赶
       // 残血回家修，没油回家加
       const hurtBy = 10 - ten(u.hp), dry = u.k.burn && (u.fuel < 12 + u.k.burn * 3 || (this.P.gun && this.spare(u, u.c, 0) < u.k.move)), empty = u.k.ammo && !u.ammo && !SIDE[u.k.i].some(x => x);
       if (hurtBy >= 4 || dry || empty) for (let c = 0; c < G.n; c++) if (g.own[c] === me.i && terrain(g, c).fix === u.k.kind && (!g.grid[c] || g.grid[c] === u)) list.push([c, (this.P.cage && this.boxed(u, c) ? 0.3 : 1) * (hurtBy >= 4 ? hurtBy * u.k.cost * this.P.fix : 0) + (dry ? u.k.cost * 3 : 0) + (empty ? u.k.cost * 0.6 : 0), 0]);
@@ -338,7 +367,7 @@ class Mind {
   }
   // 只是站到 c，值多少
   stand(u, c) {
-    const g = this.g, t = terrain(g, c); let v = u.k.indirect && this.P.gun ? this.P.haul * this.aim(u, c) + this.P.gun * this.shots(u)[c] * u.hp / 100 : this.aim(u, c); v -= this.fear(u, c);
+    const g = this.g, t = terrain(g, c); let v = this.keepHome(u, c) + (u.k.indirect && this.P.gun ? this.P.haul * this.aim(u, c) + this.P.gun * this.shots(u)[c] * u.hp / 100 : this.aim(u, c)); v -= this.fear(u, c);
     if (this.P.wall && !u.k.indirect) v += this.P.wall * this.screen()[c];
     if (u.k.kind !== 'air') v += t.star * u.k.cost * this.P.star;
     if (this.P.cage && u.k.cost < 14000) v += this.P.cage * 0.6 * this.guard(u, c);
@@ -350,22 +379,23 @@ class Mind {
 
   // 一队的全部选择里最好的两个：最好的动作，和只是走走站站的最好结果
   options(u) {
-    const g = this.g, G = g.geo, me = this.me, r = this.walk(u), roll = canRoll(g, u), co = coOf(me);
+    const g = this.g, G = g.geo, me = this.me, r = this.walk(u), roll = canRoll(g, u), co = coOf(me), home = this.siege(), alarm = !!home.on || home.come.length > 0;
     let act = null, stay = null; const tank = this.P.gun && u.k.burn && u.c >= 0;
     const offer = (score, cmd) => { score *= 1; if (!act || score > act.score) act = { score, cmd }; };
     const shots = u.k.range ? this.prey.filter(e => e.hp > 0 && canHit(u, e)) : [];
     for (const c of r.list) {
       const how = stopAt(g, u, c); if (how !== 'stop') continue;
-      const lost = tank && this.spare(u, c, r.cost[c]) < 0 ? u.k.cost : 0, base = this.stand(u, c);      // 有去无回的格子，等于把整架扔了
-      if (!stay || base - lost > stay.score) stay = { score: base - lost, c };
+      const lost = tank && this.spare(u, c, r.cost[c]) < 0 ? u.k.cost : 0, base = this.stand(u, c), kept = alarm ? this.keepHome(u, c) : 0;      // 有去无回的格子，等于把整架扔了。kept 是守家那份，不打折，不然为了占点小便宜就把司令部门口让开了
+      if (!stay || base - lost > stay.score) stay = { score: base - lost, c, kept };
       if (shots.length && (roll || c === u.c)) for (const e of shots) {
         const d = G.dist(c, e.c); if (d < u.k.range[0] || d > farthest(g, u)) continue;
         const x = expect(g, u, e, c), cost = this.worth(e); let gain = x.give / 100 * cost + x.kill * cost * this.P.kill; if (this.pact) gain *= this.want(e);
         if (e.k.foot && terrain(g, e.c).hold && g.own[e.c] !== e.p) gain += (x.kill + x.give / 100 * 0.35) * this.P.thief * this.propValue(e.c) * (0.35 + g.cap[e.c] / CAPTURE);
+        if (alarm) gain += this.save(e, x);
         const jail = this.jail?.get(e); if (jail) gain += jail * (x.kill + x.give / 100 * 0.3);
         if (this.P.focus && !x.kill) gain *= 1 + this.P.focus * Math.min(1, (this.gang.get(e) ?? 0) / Math.max(1, e.hp));
         const left = u.hp - x.take, back = this.fear(u, c) * (x.kill > 0.6 ? 0.75 : 1);
-        const score = gain * this.jitter() - x.take / 100 * u.k.cost * this.P.take - (left <= 0 ? u.k.cost : 0) + (base + this.fear(u, c)) * this.P.base + (this.P.wall2 && !u.k.indirect ? this.P.wall2 * this.screen()[c] : 0) - back - lost;
+        const score = gain * this.jitter() - x.take / 100 * u.k.cost * this.P.take - (left <= 0 ? u.k.cost : 0) + (base + this.fear(u, c)) * this.P.base + kept * (1 - this.P.base) + (this.P.wall2 && !u.k.indirect ? this.P.wall2 * this.screen()[c] : 0) - back - lost;
         offer(score, { c, then: 'hit', at: e.id, r });
       }
       if (u.k.foot) {
@@ -373,7 +403,7 @@ class Mind {
         if (t.hold && (own < 0 || foes(g, own, me.i))) {
           const n = co.grab?.(u.k, me.pow) ?? ten(u.hp), have = c === u.c ? g.cap[c] : 0, done = have + n >= CAPTURE;
           const v = t.id === 'hq' && done ? 1e6 : this.propValue(c) * (done ? this.P.done : this.P.begin + this.P.grab * (have + n) / CAPTURE) * (t.id === 'hq' ? 2 : 1);
-          offer(v * this.jitter() - this.fear(u, c) * (done ? 0.5 : 0.8), { c, then: 'grab', r });
+          offer(v * this.jitter() - this.fear(u, c) * (done ? 0.5 : 0.8) + kept, { c, then: 'grab', r });
         }
         if (g.t[c] === T.silo) { const shot = this.salvo(); if (shot && shot[0] > 3500) offer(shot[0], { c, then: 'launch', at: shot[1], r }); }
       }
@@ -458,7 +488,7 @@ function* fightPhase(m, my, who, burst) {
       if (u.done || !g.by.has(u.id) || (who && !who(u.k))) continue;
       let o = cache.get(u.id); if (!o) cache.set(u.id, o = m.options(u));
       if (!o.act) continue;
-      const lead = o.act.score - (o.stay ? o.stay.score * (o.act.cmd.then === 'grab' ? 0.2 : m.P.base) : 0) + (u.k.indirect ? m.P.first : 0);
+      const lead = o.act.score - (o.stay ? (o.stay.score - o.stay.kept) * (o.act.cmd.then === 'grab' ? 0.2 : m.P.base) + o.stay.kept : 0) + (u.k.indirect ? m.P.first : 0);
       if (lead > 0 && (!best || lead > best.lead)) best = { lead, u, ...o };
     }
     if (!best) return;
@@ -484,7 +514,7 @@ function* marchPhase(m, my, who) {
     const o = m.options(u);
     // 残血的同类凑一队
     if (ten(u.hp) <= 5 && !u.load?.length) { const mate = o.r.list.map(c => g.grid[c]).find(x => x && canJoin(u, x) && ten(x.hp) + ten(u.hp) <= 11); if (mate) { yield walkTo(o.r, u, mate.c, 'join'); if (!my()) return; continue; } }
-    if (o.act && o.act.score > o.stay.score * 0.5 && o.act.score > 0) { yield walkTo(o.r, u, o.act.cmd.c, o.act.cmd.then, o.act.cmd.at !== undefined ? { at: o.act.cmd.at } : {}); if (!my()) return; if (o.act.cmd.then === 'hit') { m.look(); m.plan(); } continue; }
+    if (o.act && o.act.score > (o.stay.score - o.stay.kept) * 0.5 + o.stay.kept && o.act.score > 0) { yield walkTo(o.r, u, o.act.cmd.c, o.act.cmd.then, o.act.cmd.at !== undefined ? { at: o.act.cmd.at } : {}); if (!my()) return; if (o.act.cmd.then === 'hit') { m.look(); m.plan(); } continue; }
     if (!o.stay) continue;
     const then = veil(u);
     if (o.stay.c === u.c && !then) continue;
