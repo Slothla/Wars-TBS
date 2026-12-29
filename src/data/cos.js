@@ -31,6 +31,8 @@
 //   dawn(g, p, do)  每天开始时发生的事
 //   tide(day)       第几天涨潮。涨潮那天全军都算靠水，界面会提前一天说
 //   now(x)          眼下是什么情况，写在能力说明底下。x 里有 day 第几天、hold 占了几座据点
+// 塔格占一座楼，全军攻击加一点。四人局的图路宽楼多，正是她最拿手的那种，两座才加一点
+const paint = x => (x.many ? x.hold >> 1 : x.hold);
 const copter = u => u.id === 'heli' || u.id === 'lift', foot = u => u.foot, land = u => u.kind === 'land', melee = u => u.kind === 'land' && !u.indirect && !!u.range;
 
 export const COS = [
@@ -151,12 +153,12 @@ export const COS = [
     id: 'tag', name: '塔格', en: 'Tag', from: '金狐商会', icon: 'spray', face: 'faces/tag.webp', art: 'art/tag.webp',
     bio: '街头涂鸦手，走到哪喷到哪，据点归谁看墙上画的是什么。',
     brief: '步兵强，占楼越多越能打',
-    day: { name: '占座', say: '步兵类攻击 +10，残血也按满编占领。每占一座据点，全军攻击 +1' },
+    day: { name: '占座', say: '步兵类攻击 +10，残血也按满编占领。每占一座据点，全军攻击 +1（四人局两座才 +1）' },
     p1: { name: '抄近道', star: 3, say: '步兵类移动 +1，攻击变成 +20' },
     p2: { name: '满城涂鸦', star: 6, say: '步兵类移动 +2，攻击变成 +20，占领一回合就成' },
     grab: (u, lv) => (lv === 2 ? 20 : 10),
-    atk: x => x.hold + (foot(x.u.k) ? (x.lv ? 20 : 10) : 0),
-    now: x => `现在占着 ${x.hold} 座，全军攻击 +${x.hold}`,
+    atk: x => paint(x) + (foot(x.u.k) ? (x.lv ? 20 : 10) : 0),
+    now: x => `现在占着 ${x.hold} 座，全军攻击 +${paint(x)}`,
     move: (u, lv) => (foot(u) ? lv : 0),
     look: '二十二三岁女性，深棕头发扎两个乱丸子，画面左边洋红、右边青，一侧剃短，耳朵一排钉，琥珀眼，咧嘴坏笑，黑口罩拉到下巴，脸上沾着颜料。沙灰军外套喷得五颜六色，胸前弹匣包里插喷漆罐，腰上挂个喷了黄狐狸的旧钢盔。蹲着抬头看你，手里还攥着一罐',
     lines: { open: '这墙真白，可惜了。', p1: '跟我来，我知道后巷怎么走。', p2: '今晚，整座城都是我的画布！', win: '签个名，完工。', lose: '切，洗掉就洗掉，明天再喷。' },
