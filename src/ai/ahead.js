@@ -18,7 +18,7 @@ import { sees } from '../rules/sight.js';
 import { play } from '../rules/play.js';
 import { think, share } from './brain.js';
 
-const DARE = 0.35, DAYS = 5, EVEN = 22000;                                    // 往后打几天；没打完的按家底折成赢面，差两万二折成七成三，这是数了三百多局名将互打得来的
+const DARE = 0.35, DAYS = 5, EVEN = 22000, SPARE = 10000;                                    // 往后打几天；没打完的按家底折成赢面，差两万二折成七成三，这是数了三百多局名将互打得来的。真风车里每多一座司令部，另算一万
 // 一轮一轮淘汰：walks 挑走法，buys 挑买法，[这轮打完留几种, 每种打几遍]；loose 是另外随手抖几种打法。
 // 别往上加。推演里两边都是名将，算得再多也只是把“名将会怎么下”算得更细，专克一步步稳着推的人，碰上出奇招的照样看不见。
 // 真人棋谱第 2 到 9 天的 77 个局面，走完一回合的赢面：不推演 39%，打二十局 47%，四十局 52%，一百局 53%，两百多局 56%。四十局往后越算越不划算，人还几乎没了容错。
@@ -65,7 +65,7 @@ export function worth(h, me, only = null) {
   let v = 0; const men = u => (u.k.cost + 500) * u.hp / 100 + (u.load?.reduce((n, x) => n + men(x), 0) ?? 0);
   for (const u of h.units) v += side(u.p) * men(u);
   for (let c = 0; c < h.own.length; c++) {
-    const t = TERRAIN[h.t[c]]; if (!t.hold) continue; const w = 6000 * (t.pay ? 1 : 0.5) * (t.make ? 1.4 : 1);
+    const t = TERRAIN[h.t[c]]; if (!t.hold) continue; const w = 6000 * (t.pay ? 1 : 0.5) * (t.make ? 1.4 : 1) + (h.wheel && t.id === 'hq' ? SPARE : 0);
     if (h.own[c] >= 0) v += side(h.own[c]) * w;
     if (h.cap[c] && h.grid[c]) v += side(h.grid[c].p) * w * 0.5 * h.cap[c] / CAPTURE * (h.own[c] >= 0 ? 2 : 1);      // 占到一半的
   }

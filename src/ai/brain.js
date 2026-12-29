@@ -9,7 +9,7 @@
 // 每一步在所有部队的所有选择里挑“比它自己别的选择好得最多”的那个先做，做完重新想。
 import { TERRAIN, T, CAPTURE, SILO } from '../data/terrain.js';
 import { UNITS, U, MAIN, SIDE } from '../data/units.js';
-import { ten, terrain, coOf, foes, powersReady, stars, starsNeeded, priceOf, menuAt, LIMIT } from '../rules/game.js';
+import { ten, terrain, coOf, foes, powersReady, stars, starsNeeded, priceOf, menuAt, holds, LIMIT } from '../rules/game.js';
 import { sees } from '../rules/sight.js';
 import { reach, pathTo, stopAt, stepCost, moveOf, canCarry, canJoin, burnOf } from '../rules/move.js';
 import { hurt, expect, canHit, farthest, canRoll, inRange, midLuck } from '../rules/fight.js';
@@ -118,8 +118,8 @@ export function truce(g, p) {
   return { off: off.i, heat: heat[off.i], top: g.players.find(q => !q.out && q !== p && q !== off).i };
 }
 
-// 司令部值多少。丢了这局就没了，所以比什么都贵
-const HOME = 200000;
+// 司令部值多少。丢了这局就没了，所以比什么都贵。真风车里手上还有别的，丢一座不至于出局，就没那么急
+const HOME = 200000, SPARE = 30000;
 
 const FADE = [];                                                             // 路远打的折，按走几步存着，免得反复算乘方
 
@@ -142,15 +142,20 @@ class Mind {
       this.ghosts = Object.entries(mem).filter(([id]) => !alive.has(+id)).map(([id, m]) => ({ id: +id, k: U[m.k], c: m.c, p: m.p, hp: m.hp, fuel: 99, ammo: 9, hits: 0, moved: true, ghost: true }));
     } else this.ghosts = [];
     // 家底比对面厚就胆大，该收尾时别磨蹭；落了下风就缩一点
-    this.hq = g.own.findIndex((o, c) => o === me.i && g.t[c] === T.hq); this.heat = rivals(g, me, this.mine.concat(this.foe, this.ghosts)); this.pact = this.heat.some(x => x < 1); this.sift();
-    const sum = l => l.reduce((n, u) => n + (u.k.range ? u.k.cost * u.hp / 100 : 0), 0), us = sum(this.mine) + 1, them = Math.max(sum(this.foe.concat(this.ghosts)), g.fog ? us * 0.45 : 0) + 1;
+    this.hqs = []; for (let c = 0; c < g.own.length; c++) if (g.own[c] === me.i && g.t[c] === T.hq) this.hqs.push(c); this.hq = this.hqs[0] ?? -1; this.heat = rivals(g, me, this.mine.concat(this.foe, this.ghosts)); this.pact = this.heat.some(x => x < 1); this.sift();
+    const sum = l => l.reduce((n, u) => n + (u.k.range ? u.k.cost * u.hp / 100 : 0), 0), ally = this.pact ? this.foe.reduce((n, u) => n + (u.k.range ? u.k.cost * u.hp / 100 * (1 - this.heat[u.p]) : 0), 0) : 0, us = sum(this.mine) + ally * 0.7 + 1, them = Math.max(sum(this.foe.concat(this.ghosts)) - ally, g.fog ? us * 0.45 : 0) + 1;      // 停了手的那家算七成自己人，两家一起上才敢上
     this.mood = Math.min(1.25, Math.max(0.12, (them / us) ** this.P.bold));
     this.zones();
   }
-  // 敌人里头要去打的。停了手的那家不算，除非他的人踩在我的楼上、或者摸到我司令部跟前
+  // 敌人里头要去打的。停了手的那家不算，除非他的步兵正在占我的楼、或者摸到我司令部跟前
   sift() { this.prey = this.pact ? this.foe.filter(e => this.want(e) > 0.05) : this.foe; }
-  rude(e) { return (e.k.foot && terrain(this.g, e.c).hold && this.g.own[e.c] === this.me.i) || (this.hq >= 0 && this.g.geo.dist(e.c, this.hq) < 6); }
+  rude(e) { return e.k.foot && ((this.g.own[e.c] === this.me.i && this.g.cap[e.c] > 0) || this.hqs.some(c => this.g.geo.dist(e.c, c) <= 4)); }
   want(e) { return this.pact && !this.rude(e) ? this.heat[e.p] : 1; }
+  // 跟人停了手，就别站在人家楼上，步兵也别在人家司令部跟前晃，不然人家还得抽兵回来赶你，两家都干不成正事
+  manners(u, c) {
+    const g = this.g, o = g.own[c]; let v = o >= 0 && o !== this.me.i && this.heat[o] < 1 ? 4000 * (1 - this.heat[o]) : 0; if (!u.k.foot) return v;
+    this.doors ??= [...g.own.keys()].filter(q => g.t[q] === T.hq && g.own[q] >= 0 && this.heat[g.own[q]] < 1); for (const q of this.doors) if (g.geo.dist(c, q) <= 4) v += 3000 * (1 - this.heat[g.own[q]]); return v;
+  }
   // u 现在能走到哪。同一刻里问几遍都只算一次
   walk(u) { let r = this.walks.get(u); if (!r || r.tick !== this.g.tick) { r = reach(this.g, u); r.tick = this.g.tick; this.walks.set(u, r); } return r; }
   // 走了一步之后再瞄一眼：看得见的敌人变没变（打死了、潜艇丢了、战雾里冒出来一个）
@@ -220,8 +225,12 @@ class Mind {
   // ── 守家 ──
   // on 是正踩在我司令部上的敌人步兵，late 是不管他下回合就占完；come 是下回合走得上来的，rush 是里头有人一回合就能占完（塔格开大招）；hands 是我有几队下回合打得着司令部门口
   siege() {
-    const g = this.g; if (this.alarm?.tick === g.tick) return this.alarm; const out = this.alarm = { tick: g.tick, on: null, late: false, come: [], rush: false, hands: null }, hq = this.hq; if (hq < 0 || !this.P.gun) return out;
-    const o = g.grid[hq]; if (o && o.k.foot && this.foe.includes(o)) { out.on = o; out.late = this.takes(o, o.hp) >= CAPTURE - g.cap[hq]; }
+    const g = this.g; if (this.alarm?.tick === g.tick) return this.alarm; const all = this.P.gun ? this.hqs.map(c => this.threat(c)) : []; let top = all[0] ?? { on: null, late: false, come: [], rush: false };
+    if (all.length > 1) { const bad = s => (s.late ? 100 : 0) + (s.on ? 50 : 0) + (s.rush ? 20 : 0) + s.come.length; for (const s of all) if (bad(s) > bad(top)) top = s; }      // 有好几座的，先顾最悬的那座
+    if (top.hq !== undefined) this.hq = top.hq; return this.alarm = { tick: g.tick, hands: null, worth: this.hqs.length > 1 ? SPARE : HOME, ...top };
+  }
+  threat(hq) {
+    const g = this.g, out = { hq, on: null, late: false, come: [], rush: false }, o = g.grid[hq]; if (o && o.k.foot && this.foe.includes(o)) { out.on = o; out.late = this.takes(o, o.hp) >= CAPTURE - g.cap[hq]; }
     for (const e of this.foe) {
       if (!e.k.foot || e === o) continue; const way = far(g, e.k.walk, hq), move = moveOf(g, e), quick = this.takes(e, e.hp) >= CAPTURE; if (way[e.c] > move + 2) continue;
       if (quick ? way[e.c] > move + (coOf(g.players[e.p]).move?.(e.k, 2) ?? 0) : !this.walk(e).list.some(c => (c === hq || (o && g.geo.dist(c, hq) === 1)) && this.walk(e).cost[c] + (c === hq ? 0 : 1) <= move)) continue;      // 路上有我的人挡着就不算；一回合占得完的，挡着也得防
@@ -236,14 +245,14 @@ class Mind {
   hands(u) { const s = this.siege(); s.hands ??= this.mine.filter(x => x.c >= 0 && this.covers(x, x.c)); return s.hands.length - (s.hands.includes(u) ? 1 : 0); }
   // 打司令部上那队值多少：打死，或者打到他下回合占不完。x 是这一下的估算
   save(e, x) {
-    const s = this.siege(); if (s.on !== e) return s.come.includes(e) ? (x.kill + (1 - x.kill) * 0.4 * Math.min(1, x.give / e.hp)) * (s.rush ? HOME * 0.2 : 7000) : 0;
-    const left = e.hp - x.give * 0.9, part = Math.min(1, x.give / e.hp), stop = Math.max(x.kill, left > 0 && this.takes(e, left) < CAPTURE - this.g.cap[this.hq] ? 0.95 : 0); return HOME * (s.late ? stop + (1 - stop) * 0.25 * part : 0.2 * part);
+    const s = this.siege(); if (s.on !== e) return s.come.includes(e) ? (x.kill + (1 - x.kill) * 0.4 * Math.min(1, x.give / e.hp)) * (s.rush ? s.worth * 0.2 : 7000) : 0;
+    const left = e.hp - x.give * 0.9, part = Math.min(1, x.give / e.hp), stop = Math.max(x.kill, left > 0 && this.takes(e, left) < CAPTURE - this.g.cap[this.hq] ? 0.95 : 0); return s.worth * (s.late ? stop + (1 - stop) * 0.25 * part : 0.2 * part);
   }
   // 站在 c 对守家有没有用：堵在司令部上，或者留在够得着的地方。已经有两队够得着就不用再留人
-  keepHome(u, c) { const s = this.siege(); if (!s.come.length && !s.on) return 0; if (c === this.hq) return (s.rush ? HOME * 0.5 : 9000) * (0.4 + 0.6 * u.hp / 100); return this.hands(u) < 2 && this.covers(u, c) ? 5000 * u.hp / 100 : 0; }
+  keepHome(u, c) { const s = this.siege(); if (!s.come.length && !s.on) return 0; if (c === this.hq) return (s.rush ? s.worth * 0.5 : 9000) * (0.4 + 0.6 * u.hp / 100); return this.hands(u) < 2 && this.covers(u, c) ? 5000 * u.hp / 100 : 0; }
 
   propValue(c) {
-    const g = this.g, t = terrain(g, c), own = g.own[c], base = { hq: 7000, city: 5500, factory: 9000, airport: 6500, port: 6000, tower: 5000 }[t.id] ?? 0;
+    const g = this.g, t = terrain(g, c), own = g.own[c], base = { hq: g.wheel ? 14000 : 7000, city: 5500, factory: 9000, airport: 6500, port: 6000, tower: 5000 }[t.id] ?? 0;
     return base * (own >= 0 ? this.P.foe * this.heat[own] : 1) * this.P.greed;
   }
   worth(e) { return e.k.cost + this.P.body + (e.load?.reduce((n, x) => n + x.k.cost, 0) ?? 0); }
@@ -369,7 +378,7 @@ class Mind {
   stand(u, c) {
     const g = this.g, t = terrain(g, c); let v = this.keepHome(u, c) + (u.k.indirect && this.P.gun ? this.P.haul * this.aim(u, c) + this.P.gun * this.shots(u)[c] * u.hp / 100 : this.aim(u, c)); v -= this.fear(u, c);
     if (this.P.wall && !u.k.indirect) v += this.P.wall * this.screen()[c];
-    if (u.k.kind !== 'air') v += t.star * u.k.cost * this.P.star;
+    if (u.k.kind !== 'air') v += t.star * u.k.cost * this.P.star; if (this.pact) v -= this.manners(u, c);
     if (this.P.cage && u.k.cost < 14000) v += this.P.cage * 0.6 * this.guard(u, c);
     if (t.make && g.own[c] === this.me.i && !(t.fix === u.k.kind && ten(u.hp) < 7)) v -= this.P.door;      // 别堵自家工厂门
     if (this.dry.length && t.fix && g.own[c] === this.me.i && !this.dry.includes(u)) for (const w of this.dry) if (w.k.kind === t.fix && far(g, w.k.walk, c)[w.c] <= w.k.move * 2) { v -= w.k.cost * 0.6; break; }      // 有飞机等着落，别占着
@@ -400,9 +409,9 @@ class Mind {
       }
       if (u.k.foot) {
         const t = terrain(g, c), own = g.own[c];
-        if (t.hold && (own < 0 || foes(g, own, me.i))) {
+        if (t.hold && (own < 0 || (foes(g, own, me.i) && this.heat[own] > 0.05))) {
           const n = co.grab?.(u.k, me.pow) ?? ten(u.hp), have = c === u.c ? g.cap[c] : 0, done = have + n >= CAPTURE;
-          const v = t.id === 'hq' && done ? 1e6 : this.propValue(c) * (done ? this.P.done : this.P.begin + this.P.grab * (have + n) / CAPTURE) * (t.id === 'hq' ? 2 : 1);
+          const v = t.id === 'hq' && done && own >= 0 && !(g.wheel && holds(g, own, 'hq') > 1) ? 1e6 : this.propValue(c) * (done ? this.P.done : this.P.begin + this.P.grab * (have + n) / CAPTURE) * (t.id === 'hq' ? 2 : 1);
           offer(v * this.jitter() - this.fear(u, c) * (done ? 0.5 : 0.8) + kept, { c, then: 'grab', r });
         }
         if (g.t[c] === T.silo) { const shot = this.salvo(); if (shot && shot[0] > 3500) offer(shot[0], { c, then: 'launch', at: shot[1], r }); }

@@ -14,7 +14,7 @@ const MARK = 'WARS1:';
 // extra 是后手补偿送哪几队，一起记下来：图上哪天改了送法，旧棋谱照样走得通。早先的棋谱没有这一项，那时候这两张图是这么送的
 const THEN = { gorge: [], bay: [[2, 'inf', 13, 13]] };
 // 自己画的图，别人那里没有，整张记进棋谱（chart）
-export const newTape = ({ map, seats, fog, funds, gift, seed, chart = null }) => ({ v: RULES, map, seats, fog, funds, gift, extra: (chart ?? MAPS.find(m => m.id === map))?.extra ?? [], ...(chart ? { chart: { id: chart.id, name: chart.name, sym: chart.sym, seats: chart.seats, rows: chart.rows, own: chart.own, units: chart.units } } : {}), seed, at: null, cmds: [] });
+export const newTape = ({ map, seats, fog, funds, gift, wheel, seed, chart = null }) => ({ v: RULES, map, seats, fog, funds, gift, ...(wheel ? { wheel } : {}), extra: (chart ?? MAPS.find(m => m.id === map))?.extra ?? [], ...(chart ? { chart: { id: chart.id, name: chart.name, sym: chart.sym, seats: chart.seats, rows: chart.rows, own: chart.own, units: chart.units } } : {}), seed, at: null, cmds: [] });
 // 从半路记起：存档是旧规则下打了一半的，前半段照新规则走不出来，就从眼下这个局面接着记，from 是当时的局面
 export const midTape = g => ({ v: RULES, map: g.map.id, seats: g.players.map(p => ({ cos: p.cos.map(c => c.id), ai: p.ai })), fog: g.fog, from: structuredClone(dump(g)), at: null, cmds: [] });      // 得整个抄一份，局面往下走还会变
 // 棋谱开头那个局面

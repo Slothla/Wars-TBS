@@ -12,11 +12,12 @@ export const foes = (g, a, b) => g.players[a].team !== g.players[b].team;
 
 // setup: { map, seats: [{ cos: ['liv','dash'], ai: null | 'easy' | 'normal' | 'elite' | 'hard' | 'nightmare', team }], fog, income, funds, gift, seed, limit }
 //   gift  后手的补偿：true 送图上写好的那一两队兵，'cash' 不送兵、第一天多领一份收入，false 什么都不给
-export function newGame({ map, seats, fog = false, income = 1000, funds = 0, gift = true, seed = 1, limit = 0 }) {
+//   wheel 真风车，三家以上才有：司令部占下来还是司令部，归占的人；手里还剩一座就不出局
+export function newGame({ map, seats, fog = false, income = 1000, funds = 0, gift = true, wheel = false, seed = 1, limit = 0 }) {
   const b = unfold(gift === true ? map : { ...map, extra: [] });
   const g = {
     v: 1, map: { id: b.id, name: b.name, w: b.w, h: b.h }, t: b.t, own: b.own, cap: Array(b.t.length).fill(0),
-    units: [], next: 1, day: 1, turn: 0, fog, income, limit, rng: seed | 0, over: null, log: [], used: [],
+    units: [], next: 1, day: 1, turn: 0, fog, income, limit, rng: seed | 0, over: null, log: [], used: [], ...(wheel && b.seats > 2 ? { wheel: true } : {}),
     players: seats.slice(0, b.seats).map((s, i) => ({
       i, team: s.team ?? i, ai: s.ai ?? null, funds, on: 0, pow: 0, duo: 0, slow: 0, out: false, had: false,
       cos: s.cos.map(id => ({ id, charge: 0, uses: 0 })), stat: { kill: 0, lost: 0, made: 0, took: 0 }, mem: null,

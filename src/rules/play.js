@@ -11,7 +11,7 @@
 import { T, CAPTURE, SILO, TERRAIN } from '../data/terrain.js';
 import { U } from '../data/units.js';
 import { DRIP } from '../data/cos.js';
-import { ten, terrain, coOf, make, put, lift, powersReady, price1, starsNeeded, priceOf, menuAt, incomeOf, LIMIT, armyValue } from './game.js';
+import { ten, terrain, coOf, make, put, lift, powersReady, price1, starsNeeded, priceOf, menuAt, incomeOf, holds, LIMIT, armyValue } from './game.js';
 import { sees } from './sight.js';
 import { moveOf, stepCost, canCarry, canJoin, burnOf, fed } from './move.js';
 import { strike, canHit, inRange, canRoll } from './fight.js';
@@ -138,7 +138,9 @@ function grab(g, p, u, ev) {
   ev.push({ t: 'grab', u: u.id, c, from, to: g.cap[c], won });
   if (!won) return;
   g.cap[c] = 0; p.stat.took++; owner(g, c, p.i, ev);
-  if (t.id === 'hq') { change(g, c, T.city, ev); fall(g, g.players[was], ev, p); }
+  if (t.id !== 'hq') return;
+  if (g.wheel) { const left = was < 0 ? 0 : holds(g, was, 'hq'); if (was < 0 || left) { ev.push({ t: 'home', c, p: p.i, was, left }); return; } }      // 真风车：丢了一座，手里还有别的，就接着打
+  if (!g.wheel) change(g, c, T.city, ev); fall(g, g.players[was], ev, p);
 }
 function owner(g, c, p, ev) { g.own[c] = p; g.radar = null; ev.push({ t: 'owner', c, p }); }
 function change(g, c, k, ev) { g.t[c] = k; ev.push({ t: 'terrain', c, k }); }
@@ -251,7 +253,7 @@ function fall(g, p, ev, by, why = by ? 'hq' : 'rout') {
   if (new Set(g.players.filter(x => !x.out && x !== p).map(x => x.team)).size <= 1) tally(g);   // 赶在败方撤走之前记，不然最后一笔永远是零
   p.out = true; ev.push({ t: 'out', p: p.i, by: by?.i ?? null, why });
   for (const u of [...g.units]) if (u.p === p.i) remove(g, u, ev);
-  for (let c = 0; c < g.geo.n; c++) if (g.own[c] === p.i) { if (g.t[c] === T.hq) change(g, c, T.city, ev); owner(g, c, by ? by.i : -1, ev); }
+  for (let c = 0; c < g.geo.n; c++) if (g.own[c] === p.i) { if (g.t[c] === T.hq && !g.wheel) change(g, c, T.city, ev); owner(g, c, by ? by.i : -1, ev); }
   const teams = new Set(g.players.filter(x => !x.out).map(x => x.team));
   if (teams.size <= 1) { g.over = { team: [...teams][0] ?? -1, day: g.day, why }; ev.push({ t: 'over', ...g.over }); return; }
   if (g.turn === p.i) pass(g, ev);

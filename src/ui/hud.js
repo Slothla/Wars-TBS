@@ -1,6 +1,6 @@
 // 战场上的界面：两边的指挥官牌、天数、信息卡、按钮、横幅、飘字。
 import { S, opt, seen, myTurn, team } from './state.js';
-import { $, el, face, meter, money, paintArmy, shield, starSvg } from './bits.js';
+import { $, el, face, homes, meter, money, paintArmy, shield, starSvg } from './bits.js';
 import { ARMIES } from '../data/armies.js';
 import { CO, COS } from '../data/cos.js';
 import { TERRAIN, CAPTURE, T } from '../data/terrain.js';
@@ -23,7 +23,7 @@ export function plates() {
   box.replaceChildren(...order.map((p, i) => {
     const slot = p.cos[p.on], other = p.cos[1 - p.on], ready = powersReady(p), level = levelOf(p), hide = g.fog && !S.watch && p.team !== team();
     const n = paintArmy(el('button', { class: `plate${g.turn === p.i ? ' now' : ''}${p.out ? ' out' : ''}${ready.length ? ' ready' : ''}${p.pow ? ' hot' : ''}${i ? ' right' : ''}`, 'aria-label': `${ARMIES[p.i].name}${CO[slot.id].name}${level ? `，电脑${level}` : ''}，看能力`, onclick: () => S.ui.officer(p) },
-      face(slot.id, p.i, 'big'), el('span', { class: 'who' }, el('b', {}, CO[slot.id].name, level ? el('i', { class: 'lv' }, level) : null, p.pow ? el('em', {}, p.pow === 2 ? CO[slot.id].p2.name : CO[slot.id].p1.name) : null), el('span', { class: 'cash' }, p.out ? '出局' : hide ? '资金不明' : `¥${money(p.funds)}`), meter(slot)),
+      face(slot.id, p.i, 'big'), el('span', { class: 'who' }, el('b', {}, CO[slot.id].name, level ? el('i', { class: 'lv' }, level) : null, p.pow ? el('em', {}, p.pow === 2 ? CO[slot.id].p2.name : CO[slot.id].p1.name) : null), el('span', { class: 'cash' }, p.out ? '出局' : hide ? '资金不明' : `¥${money(p.funds)}`, g.wheel && !p.out ? homes(holds(g, p.i, 'hq')) : null), meter(slot)),
       other ? el('span', { class: 'mate' }, face(other.id, p.i, 'small'), el('i', { style: `--f:${Math.min(1, stars(other) / starsNeeded(other, 2))}` })) : null), p.i);
     return n;
   }));
@@ -55,7 +55,7 @@ export function card(c) {
     const a = ARMIES[u.p], s = supply(g, u);
     parts.push(paintArmy(el('button', { class: 'uc', onclick: () => S.ui.unit(u.k.id, u) }, el('img', { src: S.board.snap(u.k.id, u.p), alt: '' }), el('span', {}, el('b', {}, u.k.name), el('span', { class: 'nums' }, el('span', {}, '耐久 ', el('strong', {}, ten(u.hp))), el('span', {}, '移动 ', el('strong', {}, moveOf(g, u))), el('span', { class: s.fuel ? 'low' : '' }, '油 ', el('strong', {}, u.fuel)), u.k.ammo ? el('span', { class: s.ammo ? 'low' : '' }, '弹 ', el('strong', {}, u.ammo)) : null), u.load?.length ? el('span', { class: 'nums' }, `车上：${u.load.map(x => x.k.name).join('、')}`) : null)), u.p));
   }
-  parts.push(el('div', { class: 'tc' }, el('b', {}, t.name), el('span', { class: 'at' }, where), shield(t.star), el('span', { class: 'note' }, g.cap[c] ? `占领进度 ${g.cap[c]} / ${CAPTURE}` : t.hold ? (own >= 0 ? `归${ARMIES[own].name}，${t.say}` : `没人占，${t.say}`) : t.say)));
+  parts.push(el('div', { class: 'tc' }, el('b', {}, t.name), el('span', { class: 'at' }, where), shield(t.star), el('span', { class: 'note' }, g.cap[c] ? `占领进度 ${g.cap[c]} / ${CAPTURE}` : t.hold ? `${own >= 0 ? `归${ARMIES[own].name}` : '没人占'}，${g.wheel && t.id === 'hq' ? (own >= 0 ? '丢光了才出局' : '占下来多一条命') : t.say}` : t.say)));
   box.replaceChildren(...parts); box.hidden = false;
 }
 

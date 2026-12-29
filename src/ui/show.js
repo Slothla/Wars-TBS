@@ -6,7 +6,7 @@ import { ARMIES } from '../data/armies.js';
 import { CO } from '../data/cos.js';
 import { U } from '../data/units.js';
 import { TERRAIN, CAPTURE } from '../data/terrain.js';
-import { ten, terrain } from '../rules/game.js';
+import { ten, terrain, holds } from '../rules/game.js';
 import { truce } from '../ai/brain.js';
 import { sound as ring } from '../audio.js';
 
@@ -91,7 +91,11 @@ async function run(evs, g) {
     else if (e.t === 'pay') { if (e.c === undefined) { if (friend(e.p)) say(`${e.why}到账 ¥${e.n}`); } else if (friend(e.p) || visible(e.c)) { if (friend(e.p)) sound('coin'); pop(e.c, `${e.why} +¥${e.n}`, 'good'); await b.pause(0.25); } }
     else if (e.t === 'turn') { S.sel = null; settle(); refresh(); if (!S.demo) { const p = g.players[e.p]; if (friend(e.p)) sound('turn'); await banner(`第 ${e.day} 天`, `${ARMIES[e.p].name} ${CO[p.cos[p.on].id].name}${highTide(g, e.day) ? '，涨潮' : ''}${news(g, p)}`, e.p); } }
     else if (e.t === 'income') { if (friend(e.p) && !S.demo) sound('coin'); }
-    else if (e.t === 'out') { if (!S.demo) await banner(`${ARMIES[e.p].name}出局`, { hq: '司令部丢了', rout: '部队打光了', quit: '认输了' }[e.why], e.p); }
+    else if (e.t === 'home') {      // 真风车：司令部换了手，人还没出局
+      if (e.was === S.me && b.mine === e.c) b.mine = g.own.findIndex((o, c) => o === S.me && TERRAIN[g.t[c]].id === 'hq');
+      if (e.was >= 0) await banner(`${whom(e.was)}的司令部被端了`, `还剩 ${e.left} 座，接着打`, e.p); else await banner(`${whom(e.p)}占下一座空司令部`, `手里有 ${holds(g, e.p, 'hq')} 座了`, e.p);
+    }
+    else if (e.t === 'out') { if (!S.demo) await banner(`${ARMIES[e.p].name}出局`, { hq: g.wheel ? '司令部丢光了' : '司令部丢了', rout: '部队打光了', quit: '认输了' }[e.why], e.p); }
     plates();
   }
   if (S.g !== g) return;

@@ -31,4 +31,8 @@ test('停了手的，谁先动手就还谁；人家收手了，又停手', () =>
   assert.equal(truce(g, g.players[3])?.heat, 0, '黄是先动手的那个，红还手不算红挑事'); play(g, { do: 'go', u: yellow.id, then: 'hit', at: red.id }); heal(); pass(); assert.equal(truce(g, g.players[0]), null, '他接着打，就接着还');
   pass(); pass(); pass(); assert.equal(truce(g, g.players[0])?.heat, 0, '他停了一回合，又停手');
 });
+test('停了手就不偷人家的楼：脚边是黄方的城，红方步兵也不去占；没停手就照占', () => {
+  const grabs = big => { const { g } = three(big, false), c = g.t.findIndex((k, i) => TERRAIN[k].id === 'city' && g.geo.nb[i].some(n => TERRAIN[g.t[n]].cost.foot && !g.grid[n] && !TERRAIN[g.t[n]].hold)); for (const u of [...g.units]) if (u.k.id === 'giant' && !big) u.hp = 1; g.own[c] = 3; g.radar = null; const n = g.geo.nb[c].find(n => TERRAIN[g.t[n]].cost.foot && !g.grid[n] && !TERRAIN[g.t[n]].hold); put(g, make(g, 'inf', 0, n)); const out = []; for (const x of think(g, 'hard')) { if (x.then === 'grab') out.push(g.own[x.path.at(-1)]); play(g, x); if (g.turn !== 0) break; } return out; };
+  assert.ok(!grabs(true).includes(3), '停手了不占'); assert.ok(grabs(false).includes(3), '没停手就占');
+});
 test('噩梦在三家的局里也走得完，也不打停了手的那家', () => { const { g } = three(); assert.ok(!shots(g, 'nightmare').includes(3)); assert.ok(!g.over); });
