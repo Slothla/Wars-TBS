@@ -22,12 +22,12 @@ export const midTape = g => ({ v: RULES, map: g.map.id, seats: g.players.map(p =
 export function opening(tape) { if (tape.from) return load(tape.from); const map = tape.chart ?? MAPS.find(m => m.id === tape.map), g = newGame({ ...tape, map: { ...map, extra: tape.extra ?? THEN[map.id] ?? map.extra } }); begin(g); return g; }
 // 下命令之前记一笔。走的就是最省的那条路的话，只写终点，省地方
 export function jot(g, cmd) {
-  if (cmd.do !== 'go') return cmd.do === 'end' ? ['e', cmd.swap ? 1 : 0] : cmd.do === 'make' ? ['m', cmd.at, cmd.kind] : [cmd.do, cmd.lv ?? cmd.u ?? 0];
+  if (cmd.do !== 'go') return cmd.do === 'end' ? ['e', cmd.swap ? 1 : 0] : cmd.do === 'make' ? ['m', cmd.at, cmd.kind] : cmd.do === 'quit' ? ['quit', cmd.p === undefined ? 0 : cmd.p + 1] : [cmd.do, cmd.lv ?? cmd.u ?? 0];      // 认输：0 是正轮到的那家，几就是第几家
   const u = g.by.get(cmd.u), path = cmd.path ?? [u.c], to = path[path.length - 1], easy = pathTo(reach(g, u), to), line = [cmd.u, easy && easy.join() === path.join() ? to : path];
   if (cmd.then) line.push(cmd.then, ...(cmd.at !== undefined ? [cmd.at] : cmd.drops ? [cmd.drops] : [])); return line;
 }
 export function read(g, [a, b, then, x]) {
-  if (a === 'e') return { do: 'end', swap: !!b }; if (a === 'm') return { do: 'make', at: b, kind: then }; if (a === 'power') return { do: 'power', lv: b }; if (typeof a === 'string') return { do: a, u: b };
+  if (a === 'e') return { do: 'end', swap: !!b }; if (a === 'm') return { do: 'make', at: b, kind: then }; if (a === 'power') return { do: 'power', lv: b }; if (a === 'quit') return b ? { do: 'quit', p: b - 1 } : { do: 'quit' }; if (typeof a === 'string') return { do: a, u: b };
   return { do: 'go', u: a, path: Array.isArray(b) ? b : pathTo(reach(g, g.by.get(a)), b), ...(then ? { then } : {}), ...(Array.isArray(x) ? { drops: x } : x !== undefined ? { at: x } : {}) };
 }
 // 从头走一遍。look(局面, 下一步命令, 第几步) 每走一步之前叫一次，返回 false 就停在那

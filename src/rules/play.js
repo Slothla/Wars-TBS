@@ -7,7 +7,7 @@
 //   { do: 'power', lv }        1 小招  2 大招  3 合击（双指挥官都攒满）
 //   { do: 'end', swap }        结束回合，swap 是换另一个指挥官上来
 //   { do: 'scrap', u }         解散
-//   { do: 'quit' }             认输
+//   { do: 'quit', p }          认输。不写 p 就是正轮到的那家；写了是替那家电脑认
 import { T, CAPTURE, SILO, TERRAIN } from '../data/terrain.js';
 import { U } from '../data/units.js';
 import { DRIP } from '../data/cos.js';
@@ -26,7 +26,7 @@ export function play(g, cmd) {
   else if (cmd.do === 'power') power(g, p, cmd.lv, ev);
   else if (cmd.do === 'end') end(g, p, cmd, ev);
   else if (cmd.do === 'scrap') { const u = mine(g, p, cmd.u); remove(g, u, ev); check(g, ev); }
-  else if (cmd.do === 'quit') fall(g, p, ev, null, 'quit');
+  else if (cmd.do === 'quit') { const q = g.players[cmd.p ?? g.turn]; if (!q || q.out) no('他已经不在场上了'); fall(g, q, ev, null, 'quit'); }
   else no('看不懂的命令 ' + cmd.do);
   g.tick++;
   return ev;
