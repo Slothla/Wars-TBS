@@ -188,7 +188,7 @@ test('对手的奇兵：大招打到一半才攒满，名将当场就开，飞�
   assert.ok(!run(field('heron', 3), 'hard').includes('招2'), '差得远的开不了'); assert.ok(!run(field('heron', 0.3), 'elite').includes('招2'), '精锐还是老样子');
 });
 test('棋谱：只改了某个指挥官的数，没有他的旧局照样读得通', () => {
-  const tape = (v, ...cos) => ({ v, seats: cos.map(c => ({ cos: [c] })) }); assert.ok(fits(tape(RULES, 'heron', 'liv'))); assert.ok(fits(tape(2, 'liv', 'reynard'))); assert.ok(!fits(tape(2, 'liv', 'heron'))); assert.ok(!fits(tape(3, 'liv', 'heron'))); assert.ok(fits(tape(3, 'liv', 'reynard'))); assert.ok(!fits(tape(1, 'liv', 'reynard'))); assert.ok(!fits({ seats: [{ cos: ['liv'] }] })); assert.ok(fits(tape(10, 'echo', 'liv')), '两家的局艾可没变'); assert.ok(!fits(tape(10, 'echo', 'liv', 'dash', 'mil')));
+  const tape = (v, ...cos) => ({ v, seats: cos.map(c => ({ cos: [c] })) }); assert.ok(fits(tape(RULES, 'heron', 'liv'))); assert.ok(fits(tape(2, 'liv', 'reynard'))); assert.ok(!fits(tape(2, 'liv', 'heron'))); assert.ok(!fits({ ...tape(13, 'liv', 'dash', 'mil', 'heron'), map: 'mill' }), '图改过的，旧棋谱不算'); assert.ok(fits({ ...tape(13, 'liv', 'dash', 'mil', 'heron'), map: 'cross' })); assert.ok(!fits(tape(3, 'liv', 'heron'))); assert.ok(fits(tape(3, 'liv', 'reynard'))); assert.ok(!fits(tape(1, 'liv', 'reynard'))); assert.ok(!fits({ seats: [{ cos: ['liv'] }] })); assert.ok(fits(tape(10, 'echo', 'liv')), '两家的局艾可没变'); assert.ok(!fits(tape(10, 'echo', 'liv', 'dash', 'mil')));
 });
 test('存档：存下来再读，接着打一模一样', () => {
   const g = calm(start(['lucky', 'echo'], 'tag', { seed: 99, fog: true })), a = add(g, 'tank', 0, 2, 4), b = add(g, 'tank', 1, 2, 5), h = clone(g);
