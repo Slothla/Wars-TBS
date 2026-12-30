@@ -11,7 +11,7 @@
 import { T, CAPTURE, SILO, TERRAIN } from '../data/terrain.js';
 import { U } from '../data/units.js';
 import { DRIP } from '../data/cos.js';
-import { ten, terrain, coOf, make, put, lift, powersReady, price1, starsNeeded, priceOf, menuAt, incomeOf, holds, LIMIT, armyValue } from './game.js';
+import { ten, terrain, coOf, grabOf, make, put, lift, powersReady, price1, starsNeeded, priceOf, menuAt, incomeOf, holds, LIMIT, armyValue } from './game.js';
 import { sees } from './sight.js';
 import { moveOf, stepCost, canCarry, canJoin, burnOf, fed, feeds } from './move.js';
 import { strike, canHit, inRange, canRoll } from './fight.js';
@@ -138,7 +138,7 @@ function remove(g, u, ev) { g.cap[u.c] = 0; lift(g, u); if (!g.fog && u.k.hide) 
 
 function grab(g, p, u, ev) {
   const c = u.c, t = terrain(g, c), was = g.own[c];
-  const n = coOf(p).grab?.(u.k, p.pow) ?? ten(u.hp), from = g.cap[c]; if (was >= 0) poke(g, p, g.players[was]);
+  const n = grabOf(p, u.k, ten(u.hp)), from = g.cap[c]; if (was >= 0) poke(g, p, g.players[was]);
   g.cap[c] = Math.min(CAPTURE, from + n);
   const won = g.cap[c] >= CAPTURE;
   ev.push({ t: 'grab', u: u.id, c, from, to: g.cap[c], won });

@@ -10,7 +10,7 @@
 // 每一步在所有部队的所有选择里挑“比它自己别的选择好得最多”的那个先做，做完重新想。
 import { TERRAIN, T, CAPTURE, SILO } from '../data/terrain.js';
 import { UNITS, U, MAIN, SIDE } from '../data/units.js';
-import { ten, terrain, coOf, foes, powersReady, stars, starsNeeded, priceOf, menuAt, holds, incomeOf, LIMIT } from '../rules/game.js';
+import { ten, terrain, coOf, grabOf, foes, powersReady, stars, starsNeeded, priceOf, menuAt, holds, incomeOf, LIMIT } from '../rules/game.js';
 import { sees } from '../rules/sight.js';
 import { reach, pathTo, stopAt, stepCost, moveOf, canCarry, canJoin, burnOf, feeds } from '../rules/move.js';
 import { hurt, expect, canHit, farthest, canRoll, inRange, midLuck } from '../rules/fight.js';
@@ -20,9 +20,10 @@ import { decide } from './ahead.js';
 // 脾气。noise 手抖  build 会不会看对面造什么来造  patience 攒大招的耐心  hoard 离打折的大招还差几颗星就开始攒钱
 // cage 怕贵家伙被围死，老兵以下是 0  hunt 抓不抓藏起来的，精锐以下不抓
 // navy 船的分量再乘几倍：t_ 开头那些是在陆地图上练出来的，嫌船贵，有港口的图上几乎不造
+// foil 把占楼的打到占不完，抵得上打死的几成。只管塔格的兵，擦破点皮拦不住她；精锐以下不看
 // 其余的是权衡用的系数，由 tools/tune.mjs 让它自己跟自己打几千局调出来，手改之前先看看那边
 export const BASE = {
-  noise: 0, build: 1, patience: 0.75, hoard: 1.5, hunt: 1, navy: 6,
+  noise: 0, build: 1, patience: 0.75, hoard: 1.5, hunt: 1, navy: 6, foil: 0.8,
   fear: 1.09, bold: 1, brave: 1.83, aim: 0.9, focus: 0.425, kill: 0.0971, take: 0.522, base: 0.211, thief: 0.6, body: 1933, first: 352,
   cage: 0.0459, gun: 1.1, haul: 0.242, shy: 1.99, wall: 0.195, wall2: 0.325, herd: 1, leash: 1, dart: 3,
   greed: 0.722, foe: 0.708, done: 4.67, begin: 0.0741, grab: 1.48, slowly: 0.479,
@@ -32,7 +33,7 @@ export const BASE = {
 };
 // 会用炮、几座厂一起算账之前的名将。“精锐”是拿它和老兵掺出来的，留着，免得低难度跟着变
 const PLAIN = {
-  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, navy: 1,
+  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, navy: 1, foil: 0,
   fear: 1.27, bold: 0.981, brave: 1.88, aim: 0.444, focus: 0.363, kill: 0.181, take: 0.449, base: 0.206, thief: 0.608, body: 1440, first: 434,
   cage: 0.1, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0, dart: 0,
   greed: 0.735, foe: 0.47, done: 3.52, begin: 0.163, grab: 1.6, slowly: 0.683,
@@ -42,7 +43,7 @@ const PLAIN = {
 };
 // 没练过的老系数，留给低难度用
 const GREEN = {
-  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, navy: 1,
+  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, navy: 1, foil: 0,
   fear: 0.8, bold: 0.4, brave: 1.1, aim: 0.55, focus: 0.36, kill: 0.35, take: 0.95, base: 0.35, thief: 0.8, body: 900, first: 400,
   cage: 0, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0, dart: 0,
   greed: 1.15, foe: 1.45, done: 1.25, begin: 0.4, grab: 0.5, slowly: 0.84,
@@ -247,7 +248,13 @@ class Mind {
     return out;
   }
   // 这队敌人剩 hp 的时候，占一回合推多少。攒满大招的按开了算
-  takes(e, hp) { if (hp <= 0) return 0; const p = this.g.players[e.p], s = p.cos[p.on]; return coOf(p).grab?.(e.k, stars(s) >= starsNeeded(s, 2) ? 2 : 0) ?? ten(hp); }
+  takes(e, hp) { if (hp <= 0) return 0; const p = this.g.players[e.p], s = p.cos[p.on]; return grabOf(p, e.k, ten(hp), stars(s) >= starsNeeded(s, 2) ? 2 : 0); }
+  // 打一队正在占楼的，那座楼保得住几成。打死了就保住；没打死，看它剩下的血下一回合还占不占得完。
+  // 平常的满编兵掉 1 格血就占不完，照打掉几成算就行；塔格的得打到 3 格以下，才要专门看这一条
+  foil(e, x) {
+    const need = CAPTURE - this.g.cap[e.c], left = e.hp - x.give, dent = x.kill + x.give / 100 * 0.35;
+    return this.P.foil && coOf(this.g.players[e.p]).grab && need < CAPTURE && left > 0 && this.takes(e, e.hp - 10) >= need && this.takes(e, left) < need ? Math.max(dent, this.P.foil) : dent;
+  }
   // 站在 c，下回合打不打得着司令部门口
   covers(u, c) { return !!u.k.range && !(u.k.id === 'sam' || u.k.id === 'carrier') && (u.k.indirect ? this.g.geo.dist(c, this.hq) >= u.k.range[0] && this.g.geo.dist(c, this.hq) <= u.k.range[1] : far(this.g, u.k.walk, this.hq)[c] <= u.k.move + 1); }
   hands(u) { const s = this.siege(); s.hands ??= this.mine.filter(x => x.c >= 0 && this.covers(x, x.c)); return s.hands.length - (s.hands.includes(u) ? 1 : 0); }
@@ -286,7 +293,7 @@ class Mind {
       for (const c of targets) {
         const d = far(g, u.k.walk, c)[u.c]; if (d >= 999) continue;
         if (d <= 24) any = true;
-        const turns = Math.ceil(d / u.k.move) + Math.ceil((CAPTURE - (u.c === c ? g.cap[c] : 0)) / Math.max(1, coOf(me).grab?.(u.k, me.pow) ?? ten(u.hp)));
+        const turns = Math.ceil(d / u.k.move) + Math.ceil((CAPTURE - (u.c === c ? g.cap[c] : 0)) / Math.max(1, grabOf(me, u.k, ten(u.hp))));
         const o = g.grid[c]; if (o && o !== u && o.p === me.i && o.k.foot) continue;
         pairs.push([this.propValue(c) * this.P.slowly ** turns, u, c]);
       }
@@ -418,7 +425,7 @@ class Mind {
       if (shots.length && (roll || c === u.c)) for (const e of shots) {
         const d = G.dist(c, e.c); if (d < u.k.range[0] || d > farthest(g, u)) continue;
         const x = expect(g, u, e, c), cost = this.worth(e); let gain = x.give / 100 * cost + x.kill * cost * this.P.kill; if (this.pact) gain *= this.want(e);
-        if (e.k.foot && terrain(g, e.c).hold && g.own[e.c] !== e.p) gain += (x.kill + x.give / 100 * 0.35) * this.P.thief * this.propValue(e.c) * (0.35 + g.cap[e.c] / CAPTURE);
+        if (e.k.foot && terrain(g, e.c).hold && g.own[e.c] !== e.p) gain += this.foil(e, x) * this.P.thief * this.propValue(e.c) * (0.35 + g.cap[e.c] / CAPTURE);
         if (alarm) gain += this.save(e, x);
         const jail = this.jail?.get(e); if (jail) gain += jail * (x.kill + x.give / 100 * 0.3);
         if (this.P.focus && !x.kill) gain *= 1 + this.P.focus * Math.min(1, (this.gang.get(e) ?? 0) / Math.max(1, e.hp));
@@ -429,7 +436,7 @@ class Mind {
       if (u.k.foot) {
         const t = terrain(g, c), own = g.own[c];
         if (t.hold && (own < 0 || (foes(g, own, me.i) && this.heat[own] > 0.05))) {
-          const n = co.grab?.(u.k, me.pow) ?? ten(u.hp), have = c === u.c ? g.cap[c] : 0, done = have + n >= CAPTURE;
+          const n = grabOf(me, u.k, ten(u.hp)), have = c === u.c ? g.cap[c] : 0, done = have + n >= CAPTURE;
           const v = t.id === 'hq' && done && own >= 0 && !(g.wheel && holds(g, own, 'hq') > 1) ? 1e6 : this.propValue(c) * (done ? this.P.done : this.P.begin + this.P.grab * (have + n) / CAPTURE) * (t.id === 'hq' ? 2 : 1);
           offer(v * this.jitter() - this.fear(u, c) * (done ? 0.5 : 0.8) + kept, { c, then: 'grab', r });
         }

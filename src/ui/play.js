@@ -13,7 +13,7 @@ import { jot } from '../rules/tape.js';
 import { dropSpots } from '../rules/play.js';
 import { reach, pathTo, stopAt, stepCost, moveOf, supply, feeds } from '../rules/move.js';
 import { canHit, canRoll, farthest, forecast, inRange, starsAt } from '../rules/fight.js';
-import { clone, menuAt, terrain, ten, coOf, foes, powersReady } from '../rules/game.js';
+import { clone, menuAt, terrain, ten, coOf, grabOf, foes, powersReady } from '../rules/game.js';
 import { sees, view } from '../rules/sight.js';
 import { LEVEL_NAME, think } from '../ai/brain.js';
 import { plan } from '../ai/ahead.js';
@@ -131,7 +131,7 @@ export function menu() {
   else if (how === 'join') list.push({ id: 'join', name: '合流', note: `变成 ${Math.min(10, ten(u.hp) + ten(host.hp))} 耐久`, main: true, run: () => send({ then: 'join' }) });
   else {
     const foe = inReach(c), own = g.own[c];
-    if (u.k.foot && t.hold && (own < 0 || foes(g, own, S.me))) { const n = coOf(g.players[S.me]).grab?.(u.k, g.players[S.me].pow) ?? ten(u.hp), have = c === u.c ? g.cap[c] : 0; list.push({ id: 'grab', name: '占领', note: have + n >= CAPTURE ? '这回合就能拿下' : `到 ${have + n} / ${CAPTURE}`, main: true, run: () => send({ then: 'grab' }) }); }
+    if (u.k.foot && t.hold && (own < 0 || foes(g, own, S.me))) { const n = grabOf(g.players[S.me], u.k, ten(u.hp)), have = c === u.c ? g.cap[c] : 0; list.push({ id: 'grab', name: '占领', note: have + n >= CAPTURE ? '这回合就能拿下' : `到 ${have + n} / ${CAPTURE}`, main: true, run: () => send({ then: 'grab' }) }); }
     if (foe.length) list.push({ id: 'hit', name: '攻击', main: true, run: () => aimAt(foe, foe.length === 1 ? foe[0] : null) });
     if (u.k.foot && g.t[c] === T.silo) list.push({ id: 'launch', name: '发射导弹', run: () => { S.mode = 'launch'; S.shotAt = null; $('acts').hidden = true; paint(); say('点一个地方，炸半径两格，自己人也会挨炸', 4000); } });
     const near = u.k.supply ? g.geo.nb[c].filter(n => g.grid[n] && feeds(u, g.grid[n])) : [], hurt = u.k.mend ? near.filter(n => ten(g.grid[n].hp) < 10) : [];

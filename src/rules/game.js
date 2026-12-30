@@ -8,6 +8,8 @@ import { unfold } from './maps.js';
 export const ten = hp => Math.ceil(hp / 10);       // 100 点血显示成 10 点耐久
 export const terrain = (g, c) => TERRAIN[g.t[c]];
 export const coOf = p => CO[p.cos[p.on].id];
+// 一队步兵占领一次算几点，men 是它剩几格血。不管是真占、预告，还是电脑盘算，都从这儿问
+export const grabOf = (p, k, men, lv = p.pow) => coOf(p).grab?.(k, lv, men, p.old) ?? men;
 export const foes = (g, a, b) => g.players[a].team !== g.players[b].team;
 
 // setup: { map, seats: [{ cos: ['liv','dash'], ai: null | 'easy' | 'normal' | 'elite' | 'hard' | 'nightmare', team }], fog, income, funds, gift, seed, limit }

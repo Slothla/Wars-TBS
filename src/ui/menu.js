@@ -20,7 +20,7 @@ import { begin } from '../rules/play.js';
 import { unfold } from '../rules/maps.js';
 import { LEVEL_NAME, truce } from '../ai/brain.js';
 import { spent } from '../ai/spent.js';
-import { newTape, midTape, fits, toText } from '../rules/tape.js';
+import { newTape, midTape, fits, asWas, toText } from '../rules/tape.js';
 import { check as lookNew, swap as takeNew } from './fresh.js';
 import { sound, audio, wake } from '../audio.js';
 
@@ -49,7 +49,7 @@ function demo() { S.demo = true; S.tape = null; S.watch = true; S.me = 0; S.fast
 function enter(g) { S.g = g; S.pacts = {}; S.eye = null; S.low = new Map(); S.knownBy = g.players.map(() => [...g.own]); S.known = S.knownBy[S.me]; S.board.skip = false; S.duel.on = false; S.board.mine = S.demo || S.watch ? -1 : g.own.findIndex((o, c) => o === S.me && TERRAIN[g.t[c]].id === 'hq'); S.board.setGame(g); learn(); refresh(); pads(); S.board.fit(); S.board.home(true); settle(); refresh(); S.at = null; card(null); S.danger = false; clear(); if (S.demo) { S.board.goal.pitch = 0.74; S.board.goal.dist = S.board.base * 0.86; S.board.now = { ...S.board.goal }; } }
 function open(g, me) { S.demo = false; fetchArt(g); $('title').hidden = true; $('end').hidden = true; $('sheet').hidden = true; $('app').dataset.screen = 'play'; S.me = me; S.nay = false; S.watch = !g.players.some(p => !p.ai); enter(g); if (S.board.mine >= 0 && (innerWidth <= 820 || innerHeight <= 520 || matchMedia('(pointer: coarse)').matches)) S.board.close(S.board.mine); }
 // 打到一半规则改了的局照样能接着打。棋谱前半段对不上了，就从眼下接着记，不能让人打完了没得拷
-export function resume(s = readSave(), word = '接着上次打') { if (!s) return title(); S.run++; const same = s.tape && fits(s.tape); if (!same) for (const u of s.g.units) u.hits = 0; S.tape = same ? s.tape : midTape(s.g); stamp(); open(s.g, s.me); S.nay = !!s.nay; save(); say(word, 3200); if (S.g.over) return finish(); next(); }
+export function resume(s = readSave(), word = '接着上次打') { if (!s) return title(); S.run++; const same = s.tape && fits(s.tape); if (!same) for (const u of s.g.units) u.hits = 0; else asWas(s.g, s.tape.v); S.tape = same ? s.tape : midTape(s.g); stamp(); open(s.g, s.me); S.nay = !!s.nay; save(); say(word, 3200); if (S.g.over) return finish(); next(); }
 // 棋谱里记着从第几步起是哪版页面在下。打到一半页面更新了，对手的脑子也就换了，看棋谱的人得知道
 const stamp = () => { const by = (S.tape.by ??= []); if (by.at(-1)?.[1] !== BUILD) by.push([S.tape.cmds.length, BUILD]); };
 async function start(conf) {

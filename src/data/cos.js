@@ -24,7 +24,7 @@
 //   lamp(k, lv)     战雾里这种部队多看几格
 //   crit(lv)        [暴击概率, 暴击多打几点]。是加不是乘，跟运气一样算，10 是 1 点耐久
 //   luck(lv)        [最少, 最多] 伤害浮动的范围，大家都是 0 到 9
-//   grab(u, lv)     占领一次算几点
+//   grab(k, lv, men, old)   占领一次算几点，men 是这队还剩几格血。不写就是剩几格算几点
 //   rush(lv, k)     造出来的 k 当天能不能动
 //   twice(u)        大招一开，动过的这种部队能再动一次。对手看见这一条，会先让它们动完再开
 //   cast(g, p, lv, do)   开招那一刻发生的事，do 里是规则提供的几个动作
@@ -151,10 +151,10 @@ export const COS = [
     id: 'tag', name: '塔格', en: 'Tag', from: '金狐商会', icon: 'spray', face: 'faces/tag.webp', art: 'art/tag.webp',
     bio: '街头涂鸦手，走到哪喷到哪，据点归谁看墙上画的是什么。',
     brief: '步兵强，占楼越多越能打',
-    day: { name: '占座', say: '步兵类攻击 +10，残血也按满编占领。每占一座据点，全军攻击 +1' },
+    day: { name: '占座', say: '步兵类攻击 +10，占领速度 1.5 倍。每占一座据点，全军攻击 +1' },
     p1: { name: '抄近道', star: 3, say: '步兵类移动 +1，攻击变成 +20' },
     p2: { name: '满城涂鸦', star: 6, say: '步兵类移动 +2，攻击变成 +20，占领一回合就成' },
-    grab: (u, lv) => (lv === 2 ? 20 : 10),
+    grab: (k, lv, men, old) => (lv === 2 ? 20 : old ? 10 : Math.floor(men * 1.5)),      // old 是第 16 版规则以前开的局，那时候残血也按满编占
     atk: x => x.hold + (foot(x.u.k) ? (x.lv ? 20 : 10) : 0),
     now: x => `现在占着 ${x.hold} 座，全军攻击 +${x.hold}`,
     move: (u, lv) => (foot(u) ? lv : 0),

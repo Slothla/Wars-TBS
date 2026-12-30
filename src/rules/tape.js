@@ -7,8 +7,10 @@ import { reach, pathTo } from './move.js';
 import { squeeze, stretch } from './zip.js';
 
 // 规则或者指挥官的数字改了就加一，在 CHANGED 里记下改了谁（null 是大家都受影响）：旧棋谱照新规则走，走着走着就对不上了，得拿当时的代码读。没有那几位的局不受影响，照样读得通
-export const RULES = 15;
-const CHANGED = { 2: null, 3: ['heron'], 4: ['heron'], 5: ['lucky'], 6: ['tide'], 7: ['echo', 'tag'], 8: ['bjorn', 'mil', 'dash'], 9: ['tide', 'echo', 'tag', 'mil'], 10: ['tide'], 11: ['echo', 3], 12: ['tag', 3], 13: ['tag', 3], 14: ['@mill', '@strip', '@heart'], 15: ['#carrier'] };      // 后面带个数字的，是说几家以上的局才受影响；@ 开头的是图改了，在那张图上打的才受影响；# 开头的是兵种改了，有过它的局才受影响
+export const RULES = 16;
+const CHANGED = { 2: null, 3: ['heron'], 4: ['heron'], 5: ['lucky'], 6: ['tide'], 7: ['echo', 'tag'], 8: ['bjorn', 'mil', 'dash'], 9: ['tide', 'echo', 'tag', 'mil'], 10: ['tide'], 11: ['echo', 3], 12: ['tag', 3], 13: ['tag', 3], 14: ['@mill', '@strip', '@heart'], 15: ['#carrier'], 16: [] };      // 后面带个数字的，是说几家以上的局才受影响；@ 开头的是图改了，在那张图上打的才受影响；# 开头的是兵种改了，有过它的局才受影响。
+// 16 是塔格占领改成 1.5 倍，空着：以前的局她照老规矩走（asWas），棋谱照样读得通，打到一半的局也不会半路换规矩
+export const asWas = (g, v = 1) => { if (v < 16) for (const p of g.players) if (p.cos.some(s => s.id === 'tag')) p.old = true; return g; };
 const had = (tape, id) => (tape.cmds ?? []).some(l => l[0] === 'm' && l[2] === id) || [...(tape.from?.units ?? []).map(u => u.k), ...[...(tape.chart?.units ?? []), ...(tape.extra ?? [])].map(u => u[1])].includes(id);
 const struck = (tape, c) => !c || c.includes('@' + tape.map) || c.some(x => x[0] === '#' && had(tape, x.slice(1))) || (tape.seats.length >= (c.find(x => x > 0) ?? 0) && tape.seats.some(s => s.cos.some(id => c.includes(id))));
 export const fits = tape => { for (let v = (tape.v ?? 1) + 1; v <= RULES; v++) if (struck(tape, CHANGED[v])) return false; return true; };
@@ -20,7 +22,7 @@ export const newTape = ({ map, seats, fog, funds, income = 1000, gift, wheel, se
 // 从半路记起：存档是旧规则下打了一半的，前半段照新规则走不出来，就从眼下这个局面接着记，from 是当时的局面
 export const midTape = g => ({ v: RULES, map: g.map.id, seats: g.players.map(p => ({ cos: p.cos.map(c => c.id), ai: p.ai })), fog: g.fog, from: structuredClone(dump(g)), at: null, cmds: [] });      // 得整个抄一份，局面往下走还会变
 // 棋谱开头那个局面
-export function opening(tape) { if (tape.from) return load(tape.from); const map = tape.chart ?? MAPS.find(m => m.id === tape.map), g = newGame({ ...tape, map: { ...map, extra: tape.extra ?? THEN[map.id] ?? map.extra } }); begin(g); return g; }
+export function opening(tape) { if (tape.from) return asWas(load(tape.from), tape.v); const map = tape.chart ?? MAPS.find(m => m.id === tape.map), g = newGame({ ...tape, map: { ...map, extra: tape.extra ?? THEN[map.id] ?? map.extra } }); begin(asWas(g, tape.v)); return g; }
 // 下命令之前记一笔。走的就是最省的那条路的话，只写终点，省地方
 export function jot(g, cmd) {
   if (cmd.do !== 'go') return cmd.do === 'end' ? ['e', cmd.swap ? 1 : 0] : cmd.do === 'make' ? ['m', cmd.at, cmd.kind] : cmd.do === 'quit' ? ['quit', cmd.p === undefined ? 0 : cmd.p + 1] : [cmd.do, cmd.lv ?? cmd.u ?? 0];      // 认输：0 是正轮到的那家，几就是第几家
