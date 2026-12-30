@@ -11,7 +11,7 @@ import { TERRAIN, T, CAPTURE, SILO } from '../data/terrain.js';
 import { play as act } from '../rules/play.js';
 import { jot } from '../rules/tape.js';
 import { dropSpots } from '../rules/play.js';
-import { reach, pathTo, stopAt, stepCost, moveOf, supply } from '../rules/move.js';
+import { reach, pathTo, stopAt, stepCost, moveOf, supply, feeds } from '../rules/move.js';
 import { canHit, canRoll, farthest, forecast, inRange, starsAt } from '../rules/fight.js';
 import { clone, menuAt, terrain, ten, coOf, foes, powersReady } from '../rules/game.js';
 import { sees, view } from '../rules/sight.js';
@@ -134,7 +134,7 @@ export function menu() {
     if (u.k.foot && t.hold && (own < 0 || foes(g, own, S.me))) { const n = coOf(g.players[S.me]).grab?.(u.k, g.players[S.me].pow) ?? ten(u.hp), have = c === u.c ? g.cap[c] : 0; list.push({ id: 'grab', name: '占领', note: have + n >= CAPTURE ? '这回合就能拿下' : `到 ${have + n} / ${CAPTURE}`, main: true, run: () => send({ then: 'grab' }) }); }
     if (foe.length) list.push({ id: 'hit', name: '攻击', main: true, run: () => aimAt(foe, foe.length === 1 ? foe[0] : null) });
     if (u.k.foot && g.t[c] === T.silo) list.push({ id: 'launch', name: '发射导弹', run: () => { S.mode = 'launch'; S.shotAt = null; $('acts').hidden = true; paint(); say('点一个地方，炸半径两格，自己人也会挨炸', 4000); } });
-    const near = u.k.supply ? g.geo.nb[c].filter(n => g.grid[n] && g.grid[n].p === S.me && g.grid[n] !== u) : [], hurt = u.k.mend ? near.filter(n => ten(g.grid[n].hp) < 10) : [];
+    const near = u.k.supply ? g.geo.nb[c].filter(n => g.grid[n] && feeds(u, g.grid[n])) : [], hurt = u.k.mend ? near.filter(n => ten(g.grid[n].hp) < 10) : [];
     // 修理船：修的时候顺手给身边都补满，所以有得修就不另外摆“补给”
     if (hurt.length) { const one = g.grid[hurt[0]], fee = one.k.cost / 10; list.push({ id: 'mend', name: '修理', note: hurt.length > 1 ? '挑一队' : g.players[S.me].funds < fee ? '没钱，只补' : `¥${money(fee)}`, main: true, run: () => { if (hurt.length === 1) return send({ then: 'mend', at: one.id }); S.mode = 'mend'; S.spots = hurt; $('acts').hidden = true; paint({ gold: hurt }); say('点一个金格子，修那队 1 格血，收造价的一成', 3600); } }); }
     if (u.k.supply && !hurt.length) { if (near.length) list.push({ id: 'feed', name: '补给', note: `身边 ${near.length} 队`, run: () => send({ then: 'feed' }) }); }
