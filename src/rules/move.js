@@ -15,8 +15,10 @@ export function moveOf(g, u) {
 // ── 弹药和油 ──
 // 过一夜要白耗多少油：飞机军舰天天耗，藏起来耗得更凶
 export const burnOf = (g, u) => (u.hide ? u.k.hide.burn : coOf(g.players[u.p]).noburn?.(u.k) ? 0 : u.k.burn);
-// 明早有没有人给它补满：停在能修它的自家据点上，或者挨着补给车、航母
-export const fed = (g, u) => (g.own[u.c] === u.p && terrain(g, u.c).fix === u.k.kind) || g.geo.nb[u.c].some(c => g.grid[c]?.p === u.p && g.grid[c].k.supply);
+// a 能不能给 u 补给：补给车、修理船谁都补，航母只补飞机
+export const feeds = (a, u) => a !== u && a.p === u.p && (a.k.supply === true || a.k.supply === u.k.kind);
+// 明早有没有人给它补满：停在能修它的自家据点上，或者挨着能补它的
+export const fed = (g, u) => (g.own[u.c] === u.p && terrain(g, u.c).fix === u.k.kind) || g.geo.nb[u.c].some(c => g.grid[c] && feeds(g.grid[c], u));
 // 还够不够用。0 够，1 快没了，2 见底。弹药剩三分之一算快没；油按天算，天天跑满的话三天内会空算快没，连一天都跑不满算见底
 // days 天天跑满还能撑几天  fall 今天不补，明早就坠毁或者沉没
 export function supply(g, u) {

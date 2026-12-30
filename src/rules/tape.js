@@ -7,15 +7,16 @@ import { reach, pathTo } from './move.js';
 import { squeeze, stretch } from './zip.js';
 
 // 规则或者指挥官的数字改了就加一，在 CHANGED 里记下改了谁（null 是大家都受影响）：旧棋谱照新规则走，走着走着就对不上了，得拿当时的代码读。没有那几位的局不受影响，照样读得通
-export const RULES = 14;
-const CHANGED = { 2: null, 3: ['heron'], 4: ['heron'], 5: ['lucky'], 6: ['tide'], 7: ['echo', 'tag'], 8: ['bjorn', 'mil', 'dash'], 9: ['tide', 'echo', 'tag', 'mil'], 10: ['tide'], 11: ['echo', 3], 12: ['tag', 3], 13: ['tag', 3], 14: ['@mill', '@strip', '@heart'] };      // 后面带个数字的，是说几家以上的局才受影响；@ 开头的是图改了，在那张图上打的才受影响
-const struck = (tape, c) => !c || c.includes('@' + tape.map) || (tape.seats.length >= (c.find(x => x > 0) ?? 0) && tape.seats.some(s => s.cos.some(id => c.includes(id))));
+export const RULES = 15;
+const CHANGED = { 2: null, 3: ['heron'], 4: ['heron'], 5: ['lucky'], 6: ['tide'], 7: ['echo', 'tag'], 8: ['bjorn', 'mil', 'dash'], 9: ['tide', 'echo', 'tag', 'mil'], 10: ['tide'], 11: ['echo', 3], 12: ['tag', 3], 13: ['tag', 3], 14: ['@mill', '@strip', '@heart'], 15: ['#carrier'] };      // 后面带个数字的，是说几家以上的局才受影响；@ 开头的是图改了，在那张图上打的才受影响；# 开头的是兵种改了，有过它的局才受影响
+const had = (tape, id) => (tape.cmds ?? []).some(l => l[0] === 'm' && l[2] === id) || [...(tape.from?.units ?? []).map(u => u.k), ...[...(tape.chart?.units ?? []), ...(tape.extra ?? [])].map(u => u[1])].includes(id);
+const struck = (tape, c) => !c || c.includes('@' + tape.map) || c.some(x => x[0] === '#' && had(tape, x.slice(1))) || (tape.seats.length >= (c.find(x => x > 0) ?? 0) && tape.seats.some(s => s.cos.some(id => c.includes(id))));
 export const fits = tape => { for (let v = (tape.v ?? 1) + 1; v <= RULES; v++) if (struck(tape, CHANGED[v])) return false; return true; };
 const MARK = 'WARS1:';
 // extra 是后手补偿送哪几队，一起记下来：图上哪天改了送法，旧棋谱照样走得通。早先的棋谱没有这一项，那时候这两张图是这么送的
 const THEN = { gorge: [], bay: [[2, 'inf', 13, 13]] };
 // 自己画的图，别人那里没有，整张记进棋谱（chart）
-export const newTape = ({ map, seats, fog, funds, gift, wheel, seed, chart = null }) => ({ v: RULES, map, seats, fog, funds, gift, ...(wheel ? { wheel } : {}), extra: (chart ?? MAPS.find(m => m.id === map))?.extra ?? [], ...(chart ? { chart: { id: chart.id, name: chart.name, sym: chart.sym, seats: chart.seats, rows: chart.rows, own: chart.own, units: chart.units } } : {}), seed, at: null, cmds: [] });
+export const newTape = ({ map, seats, fog, funds, income = 1000, gift, wheel, seed, chart = null }) => ({ v: RULES, map, seats, fog, funds, ...(income !== 1000 ? { income } : {}), gift, ...(wheel ? { wheel } : {}), extra: (chart ?? MAPS.find(m => m.id === map))?.extra ?? [], ...(chart ? { chart: { id: chart.id, name: chart.name, sym: chart.sym, seats: chart.seats, rows: chart.rows, own: chart.own, units: chart.units } } : {}), seed, at: null, cmds: [] });
 // 从半路记起：存档是旧规则下打了一半的，前半段照新规则走不出来，就从眼下这个局面接着记，from 是当时的局面
 export const midTape = g => ({ v: RULES, map: g.map.id, seats: g.players.map(p => ({ cos: p.cos.map(c => c.id), ai: p.ai })), fog: g.fog, from: structuredClone(dump(g)), at: null, cmds: [] });      // 得整个抄一份，局面往下走还会变
 // 棋谱开头那个局面

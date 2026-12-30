@@ -42,7 +42,7 @@ function peek(u) { S.mode = 'peek'; sound('tap'); const r = reach(S.g, u), mv = 
 export function clear(mode = 'idle') { S.mode = mode; S.sel = S.r = S.path = S.dest = S.target = S.bond = null; S.drops = []; S.board.hot = null; S.board.ghost(null); S.board.path(null); $('acts').hidden = true; $('odds').hidden = true; paint(); buttons(); }
 export function back() {
   sound('back');
-  if (S.mode === 'target' || S.mode === 'drop' || S.mode === 'launch') { $('odds').hidden = true; return menu(); }
+  if (S.mode === 'target' || S.mode === 'drop' || S.mode === 'mend' || S.mode === 'launch') { $('odds').hidden = true; return menu(); }
   if (S.mode === 'menu') { const u = S.sel; clear(); return pick(u, true); }
   clear();
 }
@@ -55,7 +55,7 @@ export function pick(u, quiet) {
   if (u.k.range) for (const e of enemies()) if (canHit(u, e)) { const from = [...S.stops].filter(([c, how]) => how === 'stop' && (roll || c === u.c) && inRange(g, u, c, e.c)).map(([c]) => c); if (from.length) S.shots.set(e, from); }
   const edge = new Set(); if (u.k.range) for (const [c, how] of S.stops) if (how === 'stop' && (roll || c === u.c)) g.geo.ring(c, u.k.range[0], farthest(g, u)).forEach(x => edge.add(x)); for (const c of r.list) edge.delete(c);
   // 登陆舰要开上沙滩、港口才装卸得了，浅色的水看着像浅滩，其实还是海。能靠的格子亮绿的，头几回顺便说一声
-  const quay = u.k.id === 'barge' ? [...S.stops].filter(([c, how]) => how === 'stop' && stepCost('tread', g.t[c])).map(([c]) => c) : [];
+  const quay = u.k.walk === 'barge' ? [...S.stops].filter(([c, how]) => how === 'stop' && stepCost('tread', g.t[c])).map(([c]) => c) : [];
   paint(S.range = { move: r.list, ok: quay, reach: u.k.indirect && !roll ? [] : [...edge], hit: [...S.shots.keys()].map(e => e.c), fire: halo(u, u.c) }); card(u.c); buttons();
   if (quay.length && !quiet && (opt.quay ?? 0) < 3) { opt.quay = (opt.quay ?? 0) + 1; keepOpt(); say('绿格子能靠岸装卸', 2600); }
 }
@@ -97,6 +97,7 @@ export function tap(c) {
     if (S.stops.has(c) || (u && S.shots.has(u))) { S.mode = 'picked'; $('odds').hidden = true; S.board.ghost(null); return tap(c); } return back();
   }
   if (S.mode === 'drop') { if (S.spots.includes(c)) return putDown(c); return back(); }
+  if (S.mode === 'mend') return S.spots.includes(c) ? send({ then: 'mend', at: g.grid[c].id }) : back();
   if (S.mode === 'launch') { if (S.shotAt === c) return send({ then: 'launch', at: c }); S.shotAt = c; paint({ hit: g.geo.ring(c, 0, SILO.range) }); return offer([{ id: 'ok', name: '炸这里', main: true, run: () => send({ then: 'launch', at: c }) }, { id: 'back', name: '取消', run: back }]); }
   // idle / peek
   if (u && u.p === S.me && !u.done) return pick(u);
@@ -133,7 +134,10 @@ export function menu() {
     if (u.k.foot && t.hold && (own < 0 || foes(g, own, S.me))) { const n = coOf(g.players[S.me]).grab?.(u.k, g.players[S.me].pow) ?? ten(u.hp), have = c === u.c ? g.cap[c] : 0; list.push({ id: 'grab', name: '占领', note: have + n >= CAPTURE ? '这回合就能拿下' : `到 ${have + n} / ${CAPTURE}`, main: true, run: () => send({ then: 'grab' }) }); }
     if (foe.length) list.push({ id: 'hit', name: '攻击', main: true, run: () => aimAt(foe, foe.length === 1 ? foe[0] : null) });
     if (u.k.foot && g.t[c] === T.silo) list.push({ id: 'launch', name: '发射导弹', run: () => { S.mode = 'launch'; S.shotAt = null; $('acts').hidden = true; paint(); say('点一个地方，炸半径两格，自己人也会挨炸', 4000); } });
-    if (u.k.supply) { const near = g.geo.nb[c].filter(n => g.grid[n] && g.grid[n].p === S.me && g.grid[n] !== u); if (near.length) list.push({ id: 'feed', name: '补给', note: `身边 ${near.length} 队`, run: () => send({ then: 'feed' }) }); }
+    const near = u.k.supply ? g.geo.nb[c].filter(n => g.grid[n] && g.grid[n].p === S.me && g.grid[n] !== u) : [], hurt = u.k.mend ? near.filter(n => ten(g.grid[n].hp) < 10) : [];
+    // 修理船：修的时候顺手给身边都补满，所以有得修就不另外摆“补给”
+    if (hurt.length) { const one = g.grid[hurt[0]], fee = one.k.cost / 10; list.push({ id: 'mend', name: '修理', note: hurt.length > 1 ? '挑一队' : g.players[S.me].funds < fee ? '没钱，只补' : `¥${money(fee)}`, main: true, run: () => { if (hurt.length === 1) return send({ then: 'mend', at: one.id }); S.mode = 'mend'; S.spots = hurt; $('acts').hidden = true; paint({ gold: hurt }); say('点一个金格子，修那队 1 格血，收造价的一成', 3600); } }); }
+    if (u.k.supply && !hurt.length) { if (near.length) list.push({ id: 'feed', name: '补给', note: `身边 ${near.length} 队`, run: () => send({ then: 'feed' }) }); }
     u.load?.forEach((x, i) => { if (dropSpots(g, u, c, x).length) list.push({ id: 'drop' + i, name: `放下${x.k.name}`, main: !list.length, run: () => dropping(i) }); });
     if (u.k.hide) list.push({ id: 'hide', name: u.hide ? u.k.hide.off : u.k.hide.on, note: u.hide ? '' : `每天耗油 ${u.k.hide.burn}`, run: () => send({ then: u.hide ? 'show' : 'hide' }) });
     list.push({ id: 'wait', name: '待命', note: halo(u, c).length && c !== u.c && !canRoll(g, u) ? '红圈下回合才能打' : '', main: !list.length, run: () => send({}) });
@@ -143,7 +147,7 @@ export function menu() {
 // 车上有人却放不下来，说清楚差在哪。还在海上赶路、四周没岸的不用说
 function stuck(u, c) {
   const g = S.g; if (!u.load?.length || g.grid[c] && g.grid[c] !== u || u.load.some(x => dropSpots(g, u, c, x).length)) return ''; if (u.load.some(x => stepCost(x.k.walk, g.t[c]))) return '旁边没有空地，人放不下来';
-  return !g.geo.nb[c].some(n => u.load.some(x => stepCost(x.k.walk, g.t[n]))) ? '' : `这格是${TERRAIN[g.t[c]].name}，放不了人。${u.k.id === 'barge' ? '得开上沙滩或者港口' : '得停在陆地上空'}`;
+  return !g.geo.nb[c].some(n => u.load.some(x => stepCost(x.k.walk, g.t[n]))) ? '' : `这格是${TERRAIN[g.t[c]].name}，放不了人。${u.k.kind === 'sea' ? '得开上沙滩或者港口' : '得停在陆地上空'}`;
 }
 function dropping(i) { S.mode = 'drop'; S.cargo = i; const g = S.g, used = S.drops.map(d => d[1]); S.spots = dropSpots(g, S.sel, S.dest, S.sel.load[i]).filter(c => !used.includes(c)); $('acts').hidden = true; paint({ gold: S.spots, ok: used }); say(`点一格，把${S.sel.load[i].k.name}放下去`, 3000); }
 function putDown(c) {

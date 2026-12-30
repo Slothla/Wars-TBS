@@ -22,7 +22,7 @@ function match(map, cos, brains, me, sd, limit, fog) {
 }
 const ids = COS.map(c => c.id), of = id => { const P = { ...BASE }; for (const k in WAYS[id]) P[k] *= WAYS[id][k]; return { raw: P }; }, days = () => 14 + Math.floor(rnd() * 16);
 if (!co) {
-  const keys = Object.keys(BASE).filter(k => !['noise', 'build', 'patience', 'hoard', 'hunt', 'same', 't_arty', 'leash', 'herd'].includes(k)), at = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { n: 0, P: { ...BASE } }, end = Date.now() + much * 60000;
+  const keys = Object.keys(BASE).filter(k => !['noise', 'build', 'patience', 'hoard', 'hunt', 'navy', 'same', 't_arty', 'leash', 'herd'].includes(k)), at = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { n: 0, P: { ...BASE } }, end = Date.now() + much * 60000;
   while (Date.now() < end) {
     const step = 0.18 / (1 + at.n / 4000) ** 0.1, rate = 0.045 / (1 + at.n / 1500) ** 0.6, way = keys.map(() => (rnd() < 0.5 ? -1 : 1)), bent = d => { const P = { ...at.P }; keys.forEach((k, i) => { P[k] *= Math.exp(d * step * way[i]); }); return { raw: P }; }, up = bent(1), down = bent(-1);
     const map = pick(maps), cos = [pick(ids), pick(ids)], sd = Math.floor(rnd() * 1e9), limit = days(), fog = rnd() < 0.15, r = (match(map, cos, [up, down], 0, sd, limit, fog) + match(map, cos, [down, up], 1, sd, limit, fog)) / 2;

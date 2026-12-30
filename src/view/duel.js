@@ -12,7 +12,7 @@ import { RIM, inked } from './ground.js';
 
 const ten = hp => Math.ceil(hp / 10), ease = t => 1 - (1 - t) ** 3, V = (x, y, z) => new T.Vector3(x, y, z);
 // 满编站几个
-const SQUAD = { inf: 5, at: 5, recon: 5, apc: 4, arty: 5, tank: 5, flak: 5, sam: 4, mlrs: 4, heavy: 3, giant: 2, lift: 3, heli: 4, jet: 3, bomber: 3, ghost: 3, barge: 3, cruiser: 3, sub: 3, ship: 2, carrier: 2 };
+const SQUAD = { inf: 5, at: 5, recon: 5, apc: 4, arty: 5, tank: 5, flak: 5, sam: 4, mlrs: 4, heavy: 3, giant: 2, lift: 3, heli: 4, jet: 3, bomber: 3, ghost: 3, mender: 3, barge: 3, cruiser: 3, sub: 3, ship: 2, carrier: 2 };
 const SPOTS = { 2: [[0.35, 0.35], [-0.75, -0.75]], 3: [[0.4, 0.55], [-0.7, 0.05], [0.25, -0.85]], 4: [[0.5, 0.6], [-0.75, 0.5], [0.1, -0.35], [-1.05, -0.65]], 5: [[0.55, 0.65], [-0.55, 0.72], [0.05, -0.1], [-1.1, -0.15], [0.35, -0.95]] };
 // 开火的演法：[怎么打, 一轮打几下, 弹着点动静多大]
 const STYLE = { inf: { side: ['gun', 4] }, at: { main: ['rocket', 1, 0.8], side: ['gun', 4] }, recon: { side: ['gun', 6] }, arty: { main: ['shell', 1, 1.05] }, tank: { main: ['shell', 1, 0.85], side: ['gun', 6] }, flak: { main: ['gun', 9] }, sam: { main: ['rocket', 1, 1.1] }, mlrs: { main: ['rocket', 4, 0.75] }, heavy: { main: ['shell', 1, 1.15], side: ['gun', 6] }, giant: { main: ['shell', 2, 1.2], side: ['gun', 6] }, heli: { main: ['rocket', 2, 0.75], side: ['gun', 6] }, jet: { main: ['rocket', 1, 0.95] }, bomber: { main: ['bomb', 3, 1.3] }, ghost: { main: ['rocket', 2, 0.95] }, cruiser: { main: ['rocket', 2, 0.9], side: ['gun', 9] }, sub: { main: ['torpedo', 1, 1.3] }, ship: { main: ['shell', 3, 1.25] }, carrier: { main: ['rocket', 2, 1] } };
@@ -60,7 +60,7 @@ class Side {
     if ((!wet && id !== 'shoal') || id === 'river' || id === 'bridge') for (let i = 0; i < 5; i++) lump(-8 + i * 4 + rnd(i + 70) * 2, -0.4, -10.5 - rnd(i) * 2, 2.4 + rnd(i + 11) * 1.6, night ? '#3d5a50' : i % 2 ? '#8db476' : '#7ea86c');
     for (let i = 0; i < (air ? 9 : 4); i++) { const cl = new T.Group(); for (let j = 0; j < 3; j++) { const o = new T.Mesh(ROCK, this.paint(night ? '#5f7196' : '#ffffff', 'flat')), r = 0.34 + rnd(i * 3 + j) * 0.3; o.position.set((j - 1) * 0.5, (j === 1 ? 0.12 : 0), 0); o.scale.set(r, r * 0.55, r); cl.add(o); } cl.position.set((rnd(i + 21) - 0.5) * 14, (air ? 1.3 : 3.2) + rnd(i + 33) * 2.4, -6 - rnd(i + 45) * 5); this.set.add(cl); this.drift.push(Object.assign(cl, { slow: 0.35 })); }
     // 一队人
-    this.team.clear(); this.men = []; const full = SQUAD[k.id], n = Math.max(1, Math.ceil(ten(hp) * full / 10)), yaw = 1.16 * this.dir, big = { heavy: 0.98, giant: 1.05, ship: 1.55, carrier: 1.6, cruiser: 1.35, sub: 1.35, barge: 1.35, jet: 1.15, bomber: 1.3, ghost: 1.25, lift: 1.2, heli: 1.15 }[k.id] ?? (k.foot ? 1.12 : 1.05);
+    this.team.clear(); this.men = []; const full = SQUAD[k.id], n = Math.max(1, Math.ceil(ten(hp) * full / 10)), yaw = 1.16 * this.dir, big = { heavy: 0.98, giant: 1.05, ship: 1.55, carrier: 1.6, cruiser: 1.35, sub: 1.35, barge: 1.35, mender: 1.3, jet: 1.15, bomber: 1.3, ghost: 1.25, lift: 1.2, heli: 1.15 }[k.id] ?? (k.foot ? 1.12 : 1.05);
     this.big = big; this.high = air ? 0.95 : 0;
     for (let i = 0; i < n; i++) {
       const [x, z] = SPOTS[full][i], root = new T.Group(), body = new T.Group(), parts = {}; for (const [name, geo] of Object.entries(model(k.id, ARMIES[p]))) { const o = piece(geo, this.mat); parts[name] = o; body.add(o); }

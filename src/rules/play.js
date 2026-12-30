@@ -1,7 +1,7 @@
 // 下命令。play(g, 命令) 改局面，返回一串“发生了什么”，画面照着放动画。
 //
 //   { do: 'go', u, path, then, at, drops }   部队行动。path 从脚下开始一格一格写
-//        then: 不写=待命  hit 打(at=部队号)  grab 占领  load 上车  join 合流  feed 补给
+//        then: 不写=待命  hit 打(at=部队号)  grab 占领  load 上车  join 合流  feed 补给  mend 修理(at=自己人的部队号)
 //              drop 卸载(drops=[[第几个, 格子], …])  hide 潜航/隐形  show 上浮/现身  launch 发射导弹井(at=格子)
 //   { do: 'make', at, kind }   造部队
 //   { do: 'power', lv }        1 小招  2 大招  3 合击（双指挥官都攒满）
@@ -13,7 +13,7 @@ import { U } from '../data/units.js';
 import { DRIP } from '../data/cos.js';
 import { ten, terrain, coOf, make, put, lift, powersReady, price1, starsNeeded, priceOf, menuAt, incomeOf, holds, LIMIT, armyValue } from './game.js';
 import { sees } from './sight.js';
-import { moveOf, stepCost, canCarry, canJoin, burnOf, fed } from './move.js';
+import { moveOf, stepCost, canCarry, canJoin, burnOf, fed, feeds } from './move.js';
 import { strike, canHit, inRange, canRoll } from './fight.js';
 
 const no = why => { throw Error(why); };
@@ -76,6 +76,7 @@ function go(g, p, cmd, ev) {
     battle(g, u, g.by.get(cmd.at), ev);
   } else if (then === 'grab') grab(g, p, u, ev);
   else if (then === 'feed') feed(g, u, ev);
+  else if (then === 'mend') mend(g, p, u, g.by.get(cmd.at), ev);
   else if (then === 'drop') drop(g, p, u, cmd.drops ?? [], ev);
   else if (then === 'hide' || then === 'show') { if (then === 'hide') spot(g, u, q => sees(g, q.team, u)); u.hide = then === 'hide'; ev.push({ t: 'hide', u: u.id, on: u.hide }); }
   else if (then === 'launch') launch(g, p, u, cmd.at, ev);
@@ -95,6 +96,7 @@ function precheck(g, p, u, to, then, cmd) {
     if (!u.k.foot) no('只有步兵和火箭兵能占领');
     if (!t.hold || (g.own[to] >= 0 && g.players[g.own[to]].team === p.team)) no('这里没什么可占的');
   } else if (then === 'feed') { if (!u.k.supply) no('它不会补给'); }
+  else if (then === 'mend') { const o = g.by.get(cmd.at); if (!u.k.mend) no('它不会修东西'); if (!o || o === u || o.p !== p.i || o.c < 0 || g.geo.dist(o.c, to) !== 1) no('得挨着自己人才修得了'); if (!worn(o)) no('它用不着修'); }
   else if (then === 'drop') {
     if (!u.load?.length || !cmd.drops?.length) no('车上没人');
     const used = new Set(); for (const [i, c] of cmd.drops) { if (!u.load[i]) no('车上没有第 ' + (i + 1) + ' 个'); if (used.has(c) || !dropSpots(g, u, to, u.load[i]).includes(c)) no('放不下去'); used.add(c); }
@@ -151,8 +153,14 @@ function change(g, c, k, ev) { g.t[c] = k; ev.push({ t: 'terrain', c, k }); }
 
 const refill = u => { const need = u.fuel < u.k.fuel || u.ammo < u.k.ammo; u.fuel = u.k.fuel; u.ammo = u.k.ammo; return need; };
 function feed(g, u, ev, quiet) {
-  const got = g.geo.nb[u.c].map(c => g.grid[c]).filter(o => o && o.p === u.p && refill(o)).map(o => o.id);
+  const got = g.geo.nb[u.c].map(c => g.grid[c]).filter(o => o && feeds(u, o) && refill(o)).map(o => o.id);
   if (got.length || !quiet) ev.push({ t: 'feed', by: u.id, u: got });
+}
+// 修理船：先给身边一圈补满油弹，再修好指定那队 1 格血，照价收一成。钱不够就只补不修
+export const worn = o => ten(o.hp) < 10 || o.fuel < o.k.fuel || o.ammo < o.k.ammo;
+function mend(g, p, u, o, ev) {
+  feed(g, u, ev, true); const was = o.hp, fee = o.k.cost / 10; if (ten(was) >= 10 || p.funds < fee) return;
+  p.funds -= fee; o.hp = Math.min(100, ten(was) * 10 + 10); ev.push({ t: 'heal', list: [{ u: o.id, was, hp: o.hp }], fix: true });
 }
 // 卸载：车自己站的那格，车上的人也得站得住（登陆舰得靠沙滩或港口）
 export function dropSpots(g, t, c, x) {

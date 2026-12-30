@@ -25,7 +25,8 @@ const DARE = 0.35, DAYS = 5, EVEN = 22000, SPARE = 10000;                       
 // 大图上兵多，掷一次骰子差得远，局数再少就跟瞎挑差不多，所以多打一些
 const FULL = { loose: 6, walks: [[4, 1], [2, 3], [1, 5]], buys: [[3, 1], [1, 3]] };
 const BIG = { loose: 8, walks: [[6, 2], [3, 3], [1, 4]], buys: [[4, 1], [2, 3], [1, 3]] }, FOUR = { loose: 6, walks: [[4, 2], [2, 2], [1, 2]], buys: [[3, 1], [1, 2]] };
-const effort = g => (g.players.length > 2 ? FOUR : g.geo.n * g.units.length > 12000 ? BIG : FULL);
+// 三十乘二十那么大的，一遍就要跑半秒，再多打就等得太久，退回小图的遍数
+const effort = g => { const load = g.geo.n * g.units.length; return g.players.length > 2 ? FOUR : load > 12000 && load < 24000 ? BIG : FULL; };
 
 // 几种打法，都是在名将的脾气上改一两样：照常、胆大、不要命、缩着、护着贵家伙、抢地盘、盯着打死、去堵门
 const STYLES = [{}, { fear: 0.5 }, { fear: 0.2 }, { fear: 1.8 }, { cage: 5 }, { greed: 1.9 }, { kill: 3.3, focus: 2.2 }, { door: 6 }, { gun: 2, shy: 0.5 }, { shy: 2.5, wall: 2 }];
