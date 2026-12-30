@@ -77,7 +77,7 @@ function go(g, p, cmd, ev) {
   } else if (then === 'grab') grab(g, p, u, ev);
   else if (then === 'feed') feed(g, u, ev);
   else if (then === 'drop') drop(g, p, u, cmd.drops ?? [], ev);
-  else if (then === 'hide' || then === 'show') { u.hide = then === 'hide'; ev.push({ t: 'hide', u: u.id, on: u.hide }); }
+  else if (then === 'hide' || then === 'show') { if (then === 'hide') spot(g, u, q => sees(g, q.team, u)); u.hide = then === 'hide'; ev.push({ t: 'hide', u: u.id, on: u.hide }); }
   else if (then === 'launch') launch(g, p, u, cmd.at, ev);
 }
 // 动手之前先把条件全查完。要么整条命令都做，要么一步都不动，不会出现“走过去了才说不能打”
@@ -115,6 +115,9 @@ function poke(g, by, on) {
   const n = g.players.length, now = g.day * n + by.i, was = on.sting?.[by.i]; if (n < 3 || by.team === on.team || was?.[0] === now) return;
   (on.sting ??= {})[by.i] = [now, was && was[0] >= now - n ? was[1] + 1 : 1];
 }
+// 隐形机、潜艇藏得住，可是一开火就露了馅：在哪开的火、还剩几格血，挨打的都知道；没开战雾的话谁都看得见。藏进去的那一下也一样。
+// 记给电脑，它下回合才知道上哪去找。hid 是第几家动的时候记下的，从 1 数起
+function spot(g, u, who) { for (const q of g.players) if (q.ai && !q.out && q.team !== g.players[u.p].team && who(q)) (q.mem ??= {})[u.id] = { c: u.c, k: u.k.id, p: u.p, hp: u.hp, day: g.day, hid: g.turn + 1 }; }
 function battle(g, a, b, ev) {
   const pa = g.players[a.p], pb = g.players[b.p], ac = a.c, bc = b.c, ha = a.hp, hb = b.hp, r = strike(g, a, b);
   poke(g, pa, pb); for (const x of r.rounds) { const [on, by] = x.on === b.id ? [b, a] : [a, b]; on.hits |= 1 << by.p; }      // 挨过谁家的打，一家占一位。四人局里别家打的，不能算到艾可头上
@@ -123,12 +126,13 @@ function battle(g, a, b, ev) {
     const on = x.on === b.id ? b : a, by = on === b ? pa : pb, n = lose(g, on, x.was, by), fee = Math.round(n * (coOf(by).cut ?? 0) / 100) * 100;
     if (fee) { by.funds += fee; ev.push({ t: 'pay', p: by.i, n: fee, why: '开票', c: on === b ? bc : ac }); }
   }
+  for (const [u, foe] of [[a, pb], [b, pa]]) if (u.hide && u.hp > 0) spot(g, u, q => !g.fog || q.team === foe.team);
   if (b.hp <= 0) { remove(g, b, ev); delete pa.mem?.[b.id]; }                                  // 亲手打死的，电脑就不用在战雾里惦记了
   if (a.hp <= 0) { remove(g, a, ev); delete pb.mem?.[a.id]; }
   else if (b.hp <= 0 && !a.again && coOf(pa).again?.(a.k, pa.pow)) { a.again = true; a.done = false; ev.push({ t: 'again', u: a.id }); }
   check(g, ev);
 }
-function remove(g, u, ev) { g.cap[u.c] = 0; lift(g, u); ev.push({ t: 'die', u: u.id, c: u.c, p: u.p }); }
+function remove(g, u, ev) { g.cap[u.c] = 0; lift(g, u); if (!g.fog && u.k.hide) for (const q of g.players) if (q.mem) delete q.mem[u.id]; ev.push({ t: 'die', u: u.id, c: u.c, p: u.p }); }
 
 function grab(g, p, u, ev) {
   const c = u.c, t = terrain(g, c), was = g.own[c];

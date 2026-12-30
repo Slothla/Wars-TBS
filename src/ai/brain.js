@@ -6,10 +6,11 @@
 //   打一下    = 打掉的钱 - 挨打赔的钱 + 打死的奖励 - 站在那里下回合要挨多少
 //   占据点    = 以后能收的钱
 //   往前走    = 目标值多少钱，每多走一回合打个折
+// 藏起来的隐形机、潜艇也一样看不见，但它在哪开的火记得住，会派人去把它照出来（名将以上，见 flush）。
 // 每一步在所有部队的所有选择里挑“比它自己别的选择好得最多”的那个先做，做完重新想。
 import { TERRAIN, T, CAPTURE, SILO } from '../data/terrain.js';
 import { UNITS, U, MAIN, SIDE } from '../data/units.js';
-import { ten, terrain, coOf, foes, powersReady, stars, starsNeeded, priceOf, menuAt, holds, LIMIT } from '../rules/game.js';
+import { ten, terrain, coOf, foes, powersReady, stars, starsNeeded, priceOf, menuAt, holds, incomeOf, LIMIT } from '../rules/game.js';
 import { sees } from '../rules/sight.js';
 import { reach, pathTo, stopAt, stepCost, moveOf, canCarry, canJoin, burnOf } from '../rules/move.js';
 import { hurt, expect, canHit, farthest, canRoll, inRange, midLuck } from '../rules/fight.js';
@@ -17,10 +18,10 @@ import { dropSpots } from '../rules/play.js';
 import { decide } from './ahead.js';
 
 // 脾气。noise 手抖  build 会不会看对面造什么来造  patience 攒大招的耐心  hoard 离打折的大招还差几颗星就开始攒钱
-// cage 怕贵家伙被围死，老兵以下是 0
+// cage 怕贵家伙被围死，老兵以下是 0  hunt 抓不抓藏起来的，精锐以下不抓
 // 其余的是权衡用的系数，由 tools/tune.mjs 让它自己跟自己打几千局调出来，手改之前先看看那边
 export const BASE = {
-  noise: 0, build: 1, patience: 0.75, hoard: 1.5,
+  noise: 0, build: 1, patience: 0.75, hoard: 1.5, hunt: 1,
   fear: 1.09, bold: 1, brave: 1.83, aim: 0.9, focus: 0.425, kill: 0.0971, take: 0.522, base: 0.211, thief: 0.6, body: 1933, first: 352,
   cage: 0.0459, gun: 1.1, haul: 0.242, shy: 1.99, wall: 0.195, wall2: 0.325, herd: 1, leash: 1, dart: 3,
   greed: 0.722, foe: 0.708, done: 4.67, begin: 0.0741, grab: 1.48, slowly: 0.479,
@@ -30,7 +31,7 @@ export const BASE = {
 };
 // 会用炮、几座厂一起算账之前的名将。“精锐”是拿它和老兵掺出来的，留着，免得低难度跟着变
 const PLAIN = {
-  noise: 0, build: 1, patience: 0.75, hoard: 0,
+  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0,
   fear: 1.27, bold: 0.981, brave: 1.88, aim: 0.444, focus: 0.363, kill: 0.181, take: 0.449, base: 0.206, thief: 0.608, body: 1440, first: 434,
   cage: 0.1, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0, dart: 0,
   greed: 0.735, foe: 0.47, done: 3.52, begin: 0.163, grab: 1.6, slowly: 0.683,
@@ -40,7 +41,7 @@ const PLAIN = {
 };
 // 没练过的老系数，留给低难度用
 const GREEN = {
-  noise: 0, build: 1, patience: 0.75, hoard: 0,
+  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0,
   fear: 0.8, bold: 0.4, brave: 1.1, aim: 0.55, focus: 0.36, kill: 0.35, take: 0.95, base: 0.35, thief: 0.8, body: 900, first: 400,
   cage: 0, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0, dart: 0,
   greed: 1.15, foe: 1.45, done: 1.25, begin: 0.4, grab: 0.5, slowly: 0.84,
@@ -123,9 +124,9 @@ const HOME = 200000, SPARE = 30000;
 
 const FADE = [];                                                             // 路远打的折，按走几步存着，免得反复算乘方
 
-// 战雾里记住见过的敌人，三天没再见就忘。退回某天的时候照着棋谱重走，电脑的记性也靠它补回来
+// 战雾里记住见过的敌人，三天没再见就忘。没开战雾就只用记藏起来的（在哪开的火、在哪没影的，play.js 会替它记）。退回某天的时候照着棋谱重走，电脑的记性也靠它补回来
 export function remember(g, me, foe = g.units.filter(u => foes(g, u.p, me.i) && !g.players[u.p].out && sees(g, me.team, u))) {
-  const mem = (me.mem ??= {}), alive = new Set(foe.map(u => u.id)); for (const u of foe) mem[u.id] = { c: u.c, k: u.k.id, p: u.p, hp: u.hp, day: g.day };
+  const mem = (me.mem ??= {}), alive = new Set(foe.map(u => u.id)); for (const u of foe) if (g.fog || u.hide) mem[u.id] = { c: u.c, k: u.k.id, p: u.p, hp: u.hp, day: g.day, ...(u.hide ? { hid: g.turn + 1 } : {}) };
   for (const id of Object.keys(mem)) if (!alive.has(+id) && (g.day - mem[id].day > 3 || (g.grid[mem[id].c] && g.grid[mem[id].c].p === me.i))) delete mem[id];
   return mem;
 }
@@ -142,9 +143,9 @@ class Mind {
     const g = this.g, G = g.geo, me = this.me; if (this.seen === g.tick) return; this.seen = g.tick; this.planned = this.crowded = -1;
     this.mine = g.units.filter(u => u.p === me.i);
     this.foe = g.units.filter(u => foes(g, u.p, me.i) && !g.players[u.p].out && sees(g, this.team, u));
-    if (g.fog) {
+    if (g.fog || (this.P.hunt && (me.mem || this.foe.some(u => u.hide)))) {
       const mem = remember(g, me, this.foe), alive = new Set(this.foe.map(u => u.id));
-      this.ghosts = Object.entries(mem).filter(([id]) => !alive.has(+id)).map(([id, m]) => ({ id: +id, k: U[m.k], c: m.c, p: m.p, hp: m.hp, fuel: 99, ammo: 9, hits: 0, moved: true, ghost: true }));
+      this.ghosts = Object.entries(mem).filter(([id]) => !alive.has(+id)).map(([id, m]) => ({ id: +id, k: U[m.k], c: m.c, p: m.p, hp: m.hp, fuel: 99, ammo: 9, hits: 0, moved: true, ghost: true, hide: !!m.hid, sure: (m.hid === m.p + 1 && m.day === (m.p < me.i ? g.day : g.day - 1)) || (m.hid === me.i + 1 && m.day === g.day) }));      // sure：它自己那回合记下的，我还没让它动过，人肯定还在那儿
     } else this.ghosts = [];
     // 家底比对面厚就胆大，该收尾时别磨蹭；落了下风就缩一点
     this.hqs = []; for (let c = 0; c < g.own.length; c++) if (g.own[c] === me.i && g.t[c] === T.hq) this.hqs.push(c); this.hq = this.hqs[0] ?? -1; this.heat = rivals(g, me, this.mine.concat(this.foe, this.ghosts)); this.pact = this.heat.some(x => x < 1); this.sift();
@@ -472,6 +473,7 @@ export function* think(g, level = 'normal') {
   const had = powersReady(me), full = () => m.P.gun && !cast && !me.pow && !had.includes(2) && powersReady(me).includes(2), burst = when => full() && surge(m, when);
   do {
     const quick = k => coOf(me).rush?.(me.pow, k), some = coOf(me).rush && UNITS.some(quick); if (some) { yield* produce(m, quick); m.look(); }      // 造出来当天就能动的，先造
+    yield* flush(m, my); if (!my()) return;
     yield* fightPhase(m, my, null, burst); if (!my()) return;
     yield* ferry(m, my); if (!my()) return;
     yield* marchPhase(m, my); if (!my()) return;
@@ -489,6 +491,23 @@ export function* think(g, level = 'normal') {
   let swap = false;
   if (me.cos.length > 1 && !me.pow) { const [a, b] = [me.cos[me.on], me.cos[1 - me.on]]; swap = stars(a) / starsNeeded(a, 2) >= 1 && stars(b) / starsNeeded(b, 2) < 1; }
   yield { do: 'end', swap };
+}
+
+// ── 抓藏起来的 ──
+// 隐形机、潜艇藏好以后，得有人贴到跟前才看得见，看得见才打得着。可它上回合刚开过火，在哪开的大家都看见了，人还停在那儿。
+// 手里有够得着它的战斗机，就先派个最不耽误事的贴过去，把它照出来，接下来打的时候战斗机自己会上
+function* flush(m, my) {
+  const g = m.g, list = m.P.hunt ? m.ghosts.filter(e => e.hide && e.sure).sort((a, b) => m.worth(b) * b.hp - m.worth(a) * a.hp) : []; if (!list.length) return; m.plan(); m.crowd();
+  for (const e of list) {
+    if (m.foe.some(x => x.id === e.id)) continue; const at = u => m.walk(u).list.filter(c => g.geo.dist(c, e.c) === 1 && stopAt(g, u, c) === 'stop');
+    const guns = m.mine.filter(u => !u.done && u.c >= 0 && u.ammo > 0 && u.k.range?.[0] === 1 && canHit(u, e)).map(u => [u, at(u)]).filter(x => x[1].length); if (!guns.length) continue;
+    const gain = Math.min(e.hp, guns.reduce((n, [u]) => n + baseHit(u.k, e.k) * u.hp / 100, 0)) / 100 * m.worth(e); let best = null;
+    for (const u of m.mine) {
+      if (u.done || u.c < 0) continue; const spots = at(u); if (!spots.length) continue; const o = m.options(u), top = Math.max(o.act?.score ?? -1e9, o.stay?.score ?? 0), gun = guns.some(x => x[0] === u);
+      for (const c of spots) if (guns.some(([h, l]) => h !== u && l.some(x => x !== c))) { const loss = top - m.stand(u, c) + (gun ? gain / guns.length : 0); if (!best || loss < best[0]) best = [loss, u, c, o.r]; }      // 贴过去的占一格，得给战斗机留一格
+    }
+    if (!best || best[0] > gain * 0.7) continue; yield walkTo(best[3], best[1], best[2]); if (!my()) return; m.look(); m.plan(); m.crowd();
+  }
 }
 
 // 先打、先占。who 是只让哪种部队动，不给就是全部。burst 是每打完一下问一句：大招满了，现在开吗
@@ -613,12 +632,20 @@ function* produce(m, only) {
   if (!sites.length) return;
   const near = c => Math.min(99, ...m.prey.map(e => G.dist(c, e.c)), ...m.targets.map(t => G.dist(c, t) + 4)); sites.sort((a, b) => near(a) - near(b));
   let held = 0;
+  // 有隐形机在咬人，手里打得着它的又不够（两架配一架）：买得起就先买一架，差一点就留够钱明天买
+  const can = only ? null : lack(m), buy = can && sites.map(c => [c, menuAt(g, c).filter(can).sort((a, b) => priceOf(g, me, a) - priceOf(g, me, b))[0]]).find(x => x[1]);
+  if (buy) { const price = priceOf(g, me, buy[1]), next = incomeOf(g, me.i); if (price <= me.funds) { yield { do: 'make', at: buy[0], kind: buy[1].id }; sites = sites.filter(c => c !== buy[0]); m.mine = g.units.filter(x => x.p === me.i); } else if (price <= me.funds + next) held = Math.max(0, price - next); }
   while (sites.length && g.turn === me.i && !g.over) {
     const c = sites.shift(), was = m.bought, pick = choose(m, c, sites, held); if (!pick) continue;
     if (only && !only(pick)) { held += priceOf(g, me, pick); m.bought = was; continue; }
     yield { do: 'make', at: c, kind: pick.id };
     m.mine = g.units.filter(x => x.p === me.i);
   }
+}
+// 藏着的敌人两队配一队打得着它们的。还差的话，返回哪些兵种算
+function lack(m) {
+  if (!m.P.hunt) return null; const lurk = [...m.ghosts, ...m.prey].filter(e => e.hide), can = k => lurk.some(e => e.k.hide.by.includes(k.id)); if (!lurk.length) return null;
+  return m.mine.filter(u => can(u.k)).length < Math.ceil(lurk.length / 2) * m.P.hunt ? can : null;
 }
 function choose(m, c, later, held = 0) {
   const g = m.g, me = m.me, cash = me.funds - held, quick = k => coOf(me).rush?.(0, k), menu = menuAt(g, c).filter(k => priceOf(g, me, k) <= cash); if (!menu.length || m.mine.length >= LIMIT) return null;

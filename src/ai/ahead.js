@@ -47,10 +47,8 @@ const goods = g => { const p = g.players[g.turn], them = g.units.filter(u => foe
 export function table(g) {
   const h = twin(g), me = h.players[h.turn], them = h.players.filter(p => foes(h, p.i, me.i)); h.rng = Math.imul(g.rng ^ 0x5bd1e995, 1540483477) | 0;
   const dark = h.units.filter(u => foes(h, u.p, me.i) && !sees(h, me.team, u)); for (const u of dark) lift(h, u);
-  if (h.fog) {
-    for (const [id, m] of Object.entries(me.mem ?? {})) if (!h.by.has(+id) && !h.grid[m.c]) put(h, { ...make(h, m.k, m.p, m.c), id: +id, hp: m.hp });
-    for (const p of them) p.funds = 0;
-  }
+  for (const [id, m] of Object.entries(me.mem ?? {})) if (!h.by.has(+id) && !h.grid[m.c]) put(h, { ...make(h, m.k, m.p, m.c), id: +id, hp: m.hp, hide: !!m.hid });      // 记得的照记得的摆回去，藏着的还让它藏着
+  if (h.fog) for (const p of them) p.funds = 0;
   if (h.fog || dark.length) for (const p of them) p.had = false;                         // 看不见不等于没有，别在推演里就把人家当打光了
   return h;
 }

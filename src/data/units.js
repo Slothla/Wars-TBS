@@ -38,7 +38,7 @@ export const UNITS = [
   { id: 'bomber', name: '轰炸机', kind: 'air', cost: 22000, move: 7, walk: 'air', see: 2, fuel: 99, burn: 5, ammo: 9, range: [1, 1], main: '炸弹', side: null,
     say: '地上水上，几乎一炸一个没', good: '所有地面和水面目标', bad: '战斗机、防空车、导弹车' },
   { id: 'ghost', name: '隐形机', kind: 'air', cost: 24000, move: 6, walk: 'air', see: 4, fuel: 60, burn: 5, ammo: 6, range: [1, 1], main: '全能导弹', side: null, hide: { burn: 8, by: ['jet', 'ghost'], on: '隐形', off: '现身' },
-    say: '天上地下都能打。隐形之后只有战斗机和同类打得着，但很费油', good: '落单的贵东西', bad: '油量表' },
+    say: '天上地下都能打。隐形之后贴脸才看得见，只有战斗机和同类打得着，但很费油', good: '落单的贵东西', bad: '战斗机、油量表' },
   { id: 'barge', name: '登陆舰', kind: 'sea', cost: 12000, move: 6, walk: 'barge', see: 1, fuel: 99, burn: 1, range: null, main: null, side: null, carry: { n: 2, who: LAND_ALL },
     say: '一次装两队地面部队，在沙滩或港口上下', good: '抢滩', bad: '潜艇、战列舰' },
   { id: 'cruiser', name: '巡洋舰', kind: 'sea', cost: 18000, move: 6, walk: 'ship', see: 3, fuel: 99, burn: 1, ammo: 9, range: [1, 1], main: '深水炸弹', side: '高射炮', carry: { n: 2, who: ['lift', 'heli'] },
