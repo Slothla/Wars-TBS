@@ -1,4 +1,4 @@
-// 占楼占到一半能不能打断。塔格占领 1.5 倍，满编兵头一回合占 15 点，打到 3 格血以下就差一口气；电脑得看得懂这笔账
+// 占楼占到一半能不能打断。塔格占领 1.5 倍，满编兵头一回合占 15 点，打到 3 格血以下就差一口气；电脑得看得懂这笔账，也得算算值不值
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAPS } from '../src/data/maps.js';
@@ -19,6 +19,11 @@ test('塔格：城里的满编兵占到一半，防空车一下打剩 3 格，�
 });
 test('电脑：手里就一辆防空车，先打占到一半的那队，楼保得住', () => {
   for (let seed = 1; seed <= 8; seed++) { const { g, c, thief } = scene('tag', 'flak', seed), hits = turn(g); assert.deepEqual(hits, [thief.id], `第 ${seed} 局`); if (g.by.has(thief.id)) { play(g, { do: 'go', u: thief.id, path: [thief.c], then: 'grab' }); assert.equal(g.own[c], 1, '还是蓝方的'); } }
+});
+test('电脑：先算账再去拦。没人瞄着就去；一门火箭炮瞄着，超重坦不为一座前线的楼去挨炮，改打旁边那队', () => {
+  const W = 24, field = (kind, guns) => { const g = newGame({ map: MAPS.find(m => m.id === 'steppe'), seats: [{ cos: ['tag'], ai: null }, { cos: ['heron'], ai: 'hard' }], gift: false, seed: 4 }); begin(g); for (const u of g.units) g.grid[u.c] = null; g.units.length = 0; g.by.clear(); assert.equal(g.map.w, W); for (let y = 2; y < 15; y++) for (let x = 6; x < 23; x++) { g.t[y * W + x] = T.plain; g.own[y * W + x] = -1; }
+    const add = (k, p, x, y) => { const u = make(g, k, p, y * W + x); put(g, u); return u; }, c = 8 * W + 14; g.t[c] = T.city; g.own[c] = 1; const thief = add('inf', 0, 14, 8), next = add('inf', 0, 20, 12); add(kind, 1, 19, 8); add('inf', 1, 23, 15); for (const [x, y] of [[11, 8], [11, 7]].slice(0, guns)) add('mlrs', 0, x, y); g.players[1].funds = 0; play(g, { do: 'go', u: thief.id, path: [c], then: 'grab' }); play(g, { do: 'end' }); const hits = turn(g); return hits[0] === thief.id ? '拦' : hits[0] === next.id ? '打旁边' : hits.length ? '打别的' : '没动手'; };
+  assert.deepEqual(['heavy', 'giant'].map(k => [0, 1, 2].map(n => field(k, n))), [['拦', '打旁边', '打旁边'], ['拦', '打旁边', '打旁边']]);
 });
 test('改规则以前开的局：塔格还按老规矩，残血也占 10 点，棋谱照样读得通；新开的才是 1.5 倍', () => {
   const tape = (v, co = 'tag') => ({ v, map: 'steppe', seats: [{ cos: [co], ai: null }, { cos: ['liv'], ai: null }], fog: false, funds: 0, gift: false, seed: 9, cmds: [] }), took = (t, hp) => { const g = opening(t), c = [...g.own.keys()].find(c => g.own[c] < 0 && g.t[c] === T.city && !g.grid[c]), u = make(g, 'inf', 0, c); u.hp = hp; put(g, u); play(g, read(g, [u.id, c, 'grab'])); return g.cap[c]; };

@@ -249,11 +249,13 @@ class Mind {
   }
   // 这队敌人剩 hp 的时候，占一回合推多少。攒满大招的按开了算
   takes(e, hp) { if (hp <= 0) return 0; const p = this.g.players[e.p], s = p.cos[p.on]; return grabOf(p, e.k, ten(hp), stars(s) >= starsNeeded(s, 2) ? 2 : 0); }
-  // 打一队正在占楼的，那座楼保得住几成。打死了就保住；没打死，看它剩下的血下一回合还占不占得完。
-  // 平常的满编兵掉 1 格血就占不完，照打掉几成算就行；塔格的得打到 3 格以下，才要专门看这一条
-  foil(e, x) {
-    const need = CAPTURE - this.g.cap[e.c], left = e.hp - x.give, dent = x.kill + x.give / 100 * 0.35;
-    return this.P.foil && coOf(this.g.players[e.p]).grab && need < CAPTURE && left > 0 && this.takes(e, e.hp - 10) >= need && this.takes(e, left) < need ? Math.max(dent, this.P.foil) : dent;
+  // u 走到 c 打一队正在占楼的，那座楼保得住几成。打死了就保住；没打死，看它剩下的血下一回合还占不占得完。
+  // 平常的满编兵掉 1 格血就占不完，照打掉几成算就行；塔格的得打到 3 格以下，才要专门看这一条。
+  // 先算账再去：站过去大概要赔的，比这座楼两天的进出账还多（自己的楼一天里外里差两份，没主的一份），就不专门为它去，不然超重坦会为一座前线的楼去挨火箭炮
+  foil(e, x, u, c) {
+    const g = this.g, need = CAPTURE - g.cap[e.c], left = e.hp - x.give, dent = x.kill + x.give / 100 * 0.35;
+    if (!this.P.foil || !coOf(g.players[e.p]).grab || need >= CAPTURE || left <= 0 || this.takes(e, e.hp - 10) < need || this.takes(e, left) >= need) return dent;
+    return this.risk(u, c) * u.k.cost * u.hp / 100 > g.income * (g.own[e.c] === this.me.i ? 4 : 2) ? dent : Math.max(dent, this.P.foil);
   }
   // 站在 c，下回合打不打得着司令部门口
   covers(u, c) { return !!u.k.range && !(u.k.id === 'sam' || u.k.id === 'carrier') && (u.k.indirect ? this.g.geo.dist(c, this.hq) >= u.k.range[0] && this.g.geo.dist(c, this.hq) <= u.k.range[1] : far(this.g, u.k.walk, this.hq)[c] <= u.k.move + 1); }
@@ -425,7 +427,7 @@ class Mind {
       if (shots.length && (roll || c === u.c)) for (const e of shots) {
         const d = G.dist(c, e.c); if (d < u.k.range[0] || d > farthest(g, u)) continue;
         const x = expect(g, u, e, c), cost = this.worth(e); let gain = x.give / 100 * cost + x.kill * cost * this.P.kill; if (this.pact) gain *= this.want(e);
-        if (e.k.foot && terrain(g, e.c).hold && g.own[e.c] !== e.p) gain += this.foil(e, x) * this.P.thief * this.propValue(e.c) * (0.35 + g.cap[e.c] / CAPTURE);
+        if (e.k.foot && terrain(g, e.c).hold && g.own[e.c] !== e.p) gain += this.foil(e, x, u, c) * this.P.thief * this.propValue(e.c) * (0.35 + g.cap[e.c] / CAPTURE);
         if (alarm) gain += this.save(e, x);
         const jail = this.jail?.get(e); if (jail) gain += jail * (x.kill + x.give / 100 * 0.3);
         if (this.P.focus && !x.kill) gain *= 1 + this.P.focus * Math.min(1, (this.gang.get(e) ?? 0) / Math.max(1, e.hp));
