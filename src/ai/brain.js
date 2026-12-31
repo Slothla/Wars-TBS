@@ -19,11 +19,13 @@ import { decide } from './ahead.js';
 
 // 脾气。noise 手抖  build 会不会看对面造什么来造  patience 攒大招的耐心  hoard 离打折的大招还差几颗星就开始攒钱
 // cage 怕贵家伙被围死，老兵以下是 0  hunt 抓不抓藏起来的，精锐以下不抓
+// dare 家底至少有他的几成，才舍得专门花钱买战斗机去抓。再薄就先顾前线
+// chase 天上飞的，比我快、又打不着我的（防空车、巡洋舰、航母看战斗机），它不会送上门来，追也追不上，只算几成
 // navy 船的分量再乘几倍：t_ 开头那些是在陆地图上练出来的，嫌船贵，有港口的图上几乎不造
 // foil 把占楼的打到占不完，抵得上打死的几成。只管塔格的兵，擦破点皮拦不住她；精锐以下不看
 // 其余的是权衡用的系数，由 tools/tune.mjs 让它自己跟自己打几千局调出来，手改之前先看看那边
 export const BASE = {
-  noise: 0, build: 1, patience: 0.75, hoard: 1.5, hunt: 1, navy: 6, foil: 0.8,
+  noise: 0, build: 1, patience: 0.75, hoard: 1.5, hunt: 1, dare: 0.8, chase: 0.3, navy: 6, foil: 0.8,
   fear: 1.09, bold: 1, brave: 1.83, aim: 0.9, focus: 0.425, kill: 0.0971, take: 0.522, base: 0.211, thief: 0.6, body: 1933, first: 352,
   cage: 0.0459, gun: 1.1, haul: 0.242, shy: 1.99, wall: 0.195, wall2: 0.325, herd: 1, leash: 1, dart: 3,
   greed: 0.722, foe: 0.708, done: 4.67, begin: 0.0741, grab: 1.48, slowly: 0.479,
@@ -33,7 +35,7 @@ export const BASE = {
 };
 // 会用炮、几座厂一起算账之前的名将。“精锐”是拿它和老兵掺出来的，留着，免得低难度跟着变
 const PLAIN = {
-  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, navy: 1, foil: 0,
+  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, dare: 0, chase: 1, navy: 1, foil: 0,
   fear: 1.27, bold: 0.981, brave: 1.88, aim: 0.444, focus: 0.363, kill: 0.181, take: 0.449, base: 0.206, thief: 0.608, body: 1440, first: 434,
   cage: 0.1, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0, dart: 0,
   greed: 0.735, foe: 0.47, done: 3.52, begin: 0.163, grab: 1.6, slowly: 0.683,
@@ -43,7 +45,7 @@ const PLAIN = {
 };
 // 没练过的老系数，留给低难度用
 const GREEN = {
-  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, navy: 1, foil: 0,
+  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, dare: 0, chase: 1, navy: 1, foil: 0,
   fear: 0.8, bold: 0.4, brave: 1.1, aim: 0.55, focus: 0.36, kill: 0.35, take: 0.95, base: 0.35, thief: 0.8, body: 900, first: 400,
   cage: 0, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0, dart: 0,
   greed: 1.15, foe: 1.45, done: 1.25, begin: 0.4, grab: 0.5, slowly: 0.84,
@@ -79,6 +81,7 @@ function far(g, walk, goal) {
   return list[goal] = out;
 }
 const baseHit = (a, b) => (a.ammo && MAIN[a.i][b.i]) || SIDE[a.i][b.i];     // 兵种对兵种，表上的数
+const aloof = (k, foe) => foe.kind === 'air' && foe.move > k.move && !baseHit(foe, k);      // 天上飞的，比我快又打不着我（地上和船上看战斗机就是这样）：它犯不着过来，我也撵不上
 
 // 十个指挥官各自的打法：在公用的底子上，哪几样乘多少。也是自己跟自己打练出来的，见 tools/tune.mjs
 export const WAYS = {
@@ -277,7 +280,7 @@ class Mind {
   match(u, e) {
     if (!canHit(u, e)) return 0;
     const give = Math.min(100, baseHit(u.k, e.k) * ten(u.hp) / 10), take = u.k.indirect || !canHit(e, u) ? 0 : Math.min(100, baseHit(e.k, u.k) * ten(e.hp) / 10);
-    return Math.max(this.P.least, (give * this.worth(e) - this.P.match * take * u.k.cost) / 100);
+    return Math.max(this.P.least, (give * this.worth(e) - this.P.match * take * u.k.cost) / 100 * (!u.k.indirect && aloof(u.k, e.k) ? this.P.chase : 1));
   }
 
   // 每队的目标：[格子, 值多少钱, 要靠多近算到]
@@ -518,12 +521,12 @@ export function* think(g, level = 'normal') {
 
 // ── 抓藏起来的 ──
 // 隐形机、潜艇藏好以后，得有人贴到跟前才看得见，看得见才打得着。可它上回合刚开过火，在哪开的大家都看见了，人还停在那儿。
-// 手里有够得着它的战斗机，就先派个最不耽误事的贴过去，把它照出来，接下来打的时候战斗机自己会上
+// 手里有够得着它的战斗机，或者站着不动就够得着它的导弹车、航母，就先派个最不耽误事的贴过去，把它照出来，接下来打的时候它们自己会上
 function* flush(m, my) {
   const g = m.g, list = m.P.hunt ? m.ghosts.filter(e => e.hide && e.sure).sort((a, b) => m.worth(b) * b.hp - m.worth(a) * a.hp) : []; if (!list.length) return; m.plan(); m.crowd();
   for (const e of list) {
     if (m.foe.some(x => x.id === e.id)) continue; const at = u => m.walk(u).list.filter(c => g.geo.dist(c, e.c) === 1 && stopAt(g, u, c) === 'stop');
-    const guns = m.mine.filter(u => !u.done && u.c >= 0 && u.ammo > 0 && u.k.range?.[0] === 1 && canHit(u, e)).map(u => [u, at(u)]).filter(x => x[1].length); if (!guns.length) continue;
+    const guns = m.mine.filter(u => !u.done && u.c >= 0 && u.ammo > 0 && canHit(u, e)).map(u => [u, u.k.range[0] === 1 ? at(u) : inRange(g, u, u.c, e.c) ? [u.c] : []]).filter(x => x[1].length); if (!guns.length) continue;
     const gain = Math.min(e.hp, guns.reduce((n, [u]) => n + baseHit(u.k, e.k) * u.hp / 100, 0)) / 100 * m.worth(e); let best = null;
     for (const u of m.mine) {
       if (u.done || u.c < 0) continue; const spots = at(u); if (!spots.length) continue; const o = m.options(u), top = Math.max(o.act?.score ?? -1e9, o.stay?.score ?? 0), gun = guns.some(x => x[0] === u);
@@ -680,9 +683,11 @@ function* produce(m, only) {
     m.mine = g.units.filter(x => x.p === me.i);
   }
 }
-// 藏着的敌人两队配一队打得着它们的。还差的话，返回哪些兵种算
+// 藏着的敌人两队配一队追得上它们的。还差的话，返回哪些兵种算。导弹车和航母也打得着隐形机，可得等它自己撞进射程，光买它们抓不着，不算。
+// 家底比他薄两成以上就不管了：一架战斗机两万，打不了地面，前线先塌了抓着它也没用。真人就这么骗过它：造一架藏着不开火，电脑停产两天攒战斗机
 function lack(m) {
-  if (!m.P.hunt) return null; const lurk = [...m.ghosts, ...m.prey].filter(e => e.hide), can = k => lurk.some(e => e.k.hide.by.includes(k.id)); if (!lurk.length) return null;
+  if (!m.P.hunt) return null; const all = m.foe.concat(m.ghosts), army = (l, p) => l.reduce((n, u) => n + (u.p === p && u.k.range ? u.k.cost * u.hp : 0), 0), mine = army(m.mine, m.me.i);
+  const lurk = [...m.ghosts, ...m.prey].filter(e => e.hide && mine >= m.P.dare * army(all, e.p)), can = k => k.range?.[0] === 1 && lurk.some(e => e.k.hide.by.includes(k.id)); if (!lurk.length) return null;
   return m.mine.filter(u => can(u.k)).length < Math.ceil(lurk.length / 2) * m.P.hunt ? can : null;
 }
 function choose(m, c, later, held = 0) {
@@ -732,12 +737,13 @@ function touch(g, k, goal, c) {
   let all = roads.get(g); if (!all) roads.set(g, all = {}); const memo = all.touch ??= new Map(), key = (k.i * 4096 + goal) * 4096 + c; let v = memo.get(key); if (v !== undefined) return v; v = false;
   for (const s of g.geo.ring(goal, k.range[0], k.range[1])) if (stepCost(k.walk, g.t[s]) && far(g, k.walk, s)[c] < 999) { v = true; break; } memo.set(key, v); return v;
 }
-// 每花一块钱值多少：对着对面现在有的东西，打一下能打掉几倍身价、挨一下要掉几成，两边一比。永远大于零，不会因为对面有重坦就觉得什么都不值得买
+// 每花一块钱值多少：对着对面现在有的东西，打一下能打掉几倍身价、挨一下要掉几成，两边一比。永远大于零，不会因为对面有重坦就觉得什么都不值得买。
+// 潜艇下了水就一直潜着，挨打只算巡洋舰和潜艇的份；以前当它浮在水面上，谁都打得着，一局造不出半艘，全拿去造巡洋舰了
 function quality(m, k, c, count) {
   const g = m.g, list = m.foe.concat(m.ghosts); let all = 0, dish = 0, soak = 0, near = 0;
   for (const e of list) {
     const w = (e.k.cost * e.hp / 100 + 600) * (m.pact ? 0.2 + 0.8 * m.want(e) : 1), can = !e.k.hide || !e.hide || e.k.hide.by.includes(k.id); all += w; if (touch(g, k, e.c, c)) near += w;
-    if (can) dish += w * Math.min(100, baseHit(k, e.k)) / 100 * e.k.cost / k.cost; soak += w * Math.min(100, baseHit(e.k, k)) / 100;
+    if (can) dish += w * Math.min(100, baseHit(k, e.k)) / 100 * e.k.cost / k.cost * (e.hide && k.indirect ? 0.4 : aloof(k, e.k) ? m.P.chase : 1); if (k.kind !== 'sea' || !k.hide || k.hide.by.includes(e.k.id)) soak += w * Math.min(100, baseHit(e.k, k)) / 100;
   }
   let v = (m.P['t_' + k.id] ?? 0.3) * (k.kind === 'sea' ? m.navy : 1); if (all) v *= (dish / all + 0.08) ** m.P.dish / (soak / all + 0.25) ** m.P.soak * (0.2 + 0.8 * near / all); else v *= ['sam', 'jet', 'flak', 'carrier', 'cruiser', 'sub'].includes(k.id) ? 0.2 : 0.7;
   const same = count(x => x === k), total = Math.max(4, count(x => !!x.range && !x.foot)); v *= 1 - Math.min(0.75, same / total * m.P.same * (k.foot ? 0.63 : 1));

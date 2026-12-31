@@ -22,7 +22,7 @@ export const UNITS = [
   { id: 'flak', name: '防空车', kind: 'land', cost: 8000, move: 6, walk: 'tread', see: 2, fuel: 60, ammo: 9, range: [1, 1], main: '高射机炮', side: null,
     say: '直升机的天敌，扫步兵也是一片一片的', good: '直升机、步兵', bad: '坦克' },
   { id: 'sam', name: '导弹车', kind: 'land', cost: 10000, move: 5, walk: 'tire', see: 5, fuel: 50, ammo: 6, range: [3, 5], main: '防空导弹', side: null,
-    say: '只打飞机，打得又远又狠', good: '所有飞机', bad: '所有地面部队' },
+    say: '只打飞机，打得又远又狠。隐形机一旦被人贴住照出来，它在射程里也打得着', good: '所有飞机', bad: '所有地面部队' },
   { id: 'mlrs', name: '火箭炮', kind: 'land', cost: 15000, move: 5, walk: 'tire', see: 1, fuel: 50, ammo: 6, range: [3, 5], main: '火箭弹', side: null,
     say: '自走炮的大哥，更远更疼，也更怕被贴脸', good: '远处的一切地面目标', bad: '被贴脸就完了' },
   { id: 'heavy', name: '重坦', kind: 'land', cost: 16000, move: 5, walk: 'tread', see: 2, fuel: 50, ammo: 8, range: [1, 1], main: '重炮', side: '机枪',
@@ -37,8 +37,8 @@ export const UNITS = [
     say: '天上的王，但打不了地面', good: '所有飞机', bad: '导弹车、巡洋舰' },
   { id: 'bomber', name: '轰炸机', kind: 'air', cost: 22000, move: 7, walk: 'air', see: 2, fuel: 99, burn: 5, ammo: 9, range: [1, 1], main: '炸弹', side: null,
     say: '地上水上，几乎一炸一个没', good: '所有地面和水面目标', bad: '战斗机、防空车、导弹车' },
-  { id: 'ghost', name: '隐形机', kind: 'air', cost: 24000, move: 6, walk: 'air', see: 4, fuel: 60, burn: 5, ammo: 6, range: [1, 1], main: '全能导弹', side: null, hide: { burn: 8, by: ['jet', 'ghost'], on: '隐形', off: '现身' },
-    say: '天上地下都能打。隐形之后贴脸才看得见，只有战斗机和同类打得着，但很费油', good: '落单的贵东西', bad: '战斗机、油量表' },
+  { id: 'ghost', name: '隐形机', kind: 'air', cost: 24000, move: 6, walk: 'air', see: 4, fuel: 60, burn: 5, ammo: 6, range: [1, 1], main: '全能导弹', side: null, hide: { burn: 8, by: ['jet', 'ghost', 'sam', 'carrier'], on: '隐形', off: '现身' },
+    say: '天上地下都能打，就是费油。隐形之后贴脸才看得见，打得着它的只有战斗机、导弹车、航母和同类', good: '落单的贵东西', bad: '战斗机、导弹车、油量表' },
   { id: 'mender', name: '修理船', kind: 'sea', cost: 7500, move: 7, walk: 'barge', see: 1, fuel: 99, burn: 1, range: null, main: null, side: null, carry: { n: 2, who: ['inf', 'at'] }, supply: true, mend: true,
     say: '跑得快，能上沙滩，捎两队步兵。每天自动给身边补满油弹，还能动手修好一队 1 格血，照价收一成', good: '跟着舰队走、抢小岛', bad: '谁都能打它' },
   { id: 'barge', name: '登陆舰', kind: 'sea', cost: 12000, move: 6, walk: 'barge', see: 1, fuel: 99, burn: 1, range: null, main: null, side: null, carry: { n: 2, who: LAND_ALL },
@@ -50,7 +50,7 @@ export const UNITS = [
   { id: 'ship', name: '战列舰', kind: 'sea', cost: 28000, move: 5, walk: 'ship', see: 2, fuel: 99, burn: 1, ammo: 9, range: [2, 6], main: '巨炮', side: null,
     say: '射程六格，岸上水上一起轰', good: '射程里的一切', bad: '潜艇、轰炸机' },
   { id: 'carrier', name: '航母', kind: 'sea', cost: 28000, move: 5, walk: 'ship', see: 4, fuel: 99, burn: 1, ammo: 9, range: [3, 8], main: '舰空导弹', side: null, carry: { n: 2, who: AIR_ALL }, supply: 'air',
-    say: '会移动的机场：挨着它的飞机每天自动补满，外加一片禁飞区。打不了船和地面', good: '所有飞机', bad: '潜艇、轰炸机' },
+    say: '会移动的机场：挨着它的飞机每天自动补满，外加一片禁飞区，照出来的隐形机也跑不掉。打不了船和地面', good: '所有飞机', bad: '潜艇、轰炸机' },
 ];
 
 // 伤害表：满血打满血、不算地形和指挥官，能打掉百分之几。“-”是打不着。都是 5 的倍数，1 是刮痧。

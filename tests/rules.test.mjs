@@ -121,6 +121,14 @@ test('潜艇：潜下去只有巡洋舰和潜艇打得着，贴脸才看得见',
   assert.ok(!sees(g, 0, s)); assert.ok(!canHit(b, s)); assert.ok(canHit(c, s)); go(g, c, 9, 1); assert.ok(sees(g, 0, s));
 });
 
+test('隐形机藏着：有自己人贴过去照亮了，导弹车和航母隔着几格也打得着；没人贴着就打不着，别的防空照亮了也不行', () => {
+  const g = calm(start()), e = add(g, 'ghost', 1, 5, 4), sam = add(g, 'sam', 0, 2, 4), inf = add(g, 'inf', 0, 4, 6), flak = add(g, 'flak', 0, 5, 2); e.hide = true; g.tick++;
+  assert.ok(!sees(g, 0, e)); assert.throws(() => go(g, sam, 2, 4, 'hit', { at: e.id }), /没有这个目标/); assert.equal(e.hp, 100);
+  go(g, inf, 4, 5); assert.ok(!sees(g, 0, e), '斜对角不算贴着'); inf.done = false; go(g, inf, 5, 5); assert.ok(sees(g, 0, e));
+  assert.throws(() => go(g, flak, 5, 3, 'hit', { at: e.id }), /没有能打它的武器/); go(g, sam, 2, 4, 'hit', { at: e.id }); assert.ok(e.hp < 20, `导弹车一轮打剩 ${e.hp}`);
+  const ghost = { k: U.ghost, hide: true }; for (const id of ['jet', 'ghost', 'sam', 'carrier']) assert.ok(canHit({ k: U[id], ammo: 9 }, ghost), id); for (const id of ['flak', 'cruiser', 'heli', 'inf', 'tank']) assert.ok(!canHit({ k: U[id], ammo: 9 }, ghost), id);
+});
+
 test('导弹井：炸半径两格，不会炸死，用完就空', () => {
   const g = calm(start()); g.t[at(g, 3, 0)] = T.silo; const i = add(g, 'inf', 0, 3, 0), foe = add(g, 'heavy', 1, 6, 4), weak = add(g, 'inf', 1, 6, 5, { hp: 20 });
   play(g, { do: 'go', u: i.id, then: 'launch', at: at(g, 6, 4) }); assert.equal(foe.hp, 70); assert.equal(weak.hp, 1); assert.equal(g.t[at(g, 3, 0)], T.husk);

@@ -1,4 +1,4 @@
-// 抓隐形机：在哪开的火，电脑记得住；手里有战斗机，就先派人贴过去把它照出来，再打。没露过馅的，它不许知道
+// 抓隐形机：在哪开的火，电脑记得住；手里有战斗机，或者有停着的导弹车够得着，就先派人贴过去把它照出来，再打。没露过馅的，它不许知道
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAPS } from '../src/data/maps.js';
@@ -28,9 +28,20 @@ test('手里有战斗机：先派一队贴过去照出来，战斗机再上', ()
   play(g, { do: 'go', u: u.id, path: [c], then: 'hit', at: g.grid[a].id }); play(g, { do: 'end' }); const done = run(g), hit = done.find(([cmd, ev]) => ev.some(e => e.t === 'fight' && e.ka === 'jet' && e.kb === 'ghost')); assert.ok(hit, '战斗机打着了'); assert.ok(u.hp < 40);
   const first = done.findIndex(x => x === hit); assert.ok(done.slice(0, first).some(([cmd]) => cmd.do === 'go' && G.dist(cmd.path.at(-1), c) === 1), '打之前先有人贴过去');
 });
-test('被咬了、手里又没有打得着它的：买得起战斗机就买一架，两架隐形机才配一架；新兵不管', () => {
-  const setup = lv => { const { g, G, c } = field(lv), u = add(g, 'ghost', 0, c, { hide: true }), a = G.nb[c][0]; add(g, 'inf', 1, a, { hp: 10 }); add(g, 'tank', 1, G.n - 2); g.players[1].funds = 26000; play(g, { do: 'go', u: u.id, path: [c], then: 'hit', at: g.grid[a].id }); play(g, { do: 'end' }); return g; };
-  const g = setup('hard'); assert.equal(run(g).filter(([cmd]) => cmd.do === 'make' && cmd.kind === 'jet').length, 1); const h = setup('easy'); let n = 0; for (const cmd of think(h, 'easy')) { play(h, cmd); if (cmd.do === 'make' && cmd.kind === 'jet') n++; if (h.turn !== 1) break; } assert.equal(n, 0);
+test('没有战斗机，可有辆停着的导弹车够得着：也先派一队贴过去照出来，导弹车再隔着几格打', () => {
+  const { g, G, c } = field(), u = add(g, 'ghost', 0, c, { hide: true }), a = G.nb[c][0], near = G.ring(c, 3, 4).filter(x => g.t[x] === T.plain); add(g, 'inf', 1, a, { hp: 10 }); add(g, 'tank', 1, near[0]); add(g, 'sam', 1, near[1]);
+  play(g, { do: 'go', u: u.id, path: [c], then: 'hit', at: g.grid[a].id }); play(g, { do: 'end' }); const done = run(g), at = done.findIndex(([, ev]) => ev.some(e => e.t === 'fight' && e.ka === 'sam' && e.kb === 'ghost')); assert.ok(at >= 0, '导弹车打着了'); assert.ok(u.hp < 20);
+  assert.ok(done.slice(0, at).some(([cmd]) => cmd.do === 'go' && G.dist(cmd.path.at(-1), c) === 1), '打之前先有人贴过去');
+});
+// 隐形机在 c 开过一枪藏着；mine、his 是两边另外还有什么，放在够不着的角落里
+const bitten = (lv, mine, his, funds) => { const { g, G, c } = field(lv), u = add(g, 'ghost', 0, c, { hide: true }), a = G.nb[c][0], ok = [...Array(G.n).keys()].filter(x => [T.plain, T.road].includes(g.t[x]) && !g.grid[x] && x !== a); add(g, 'inf', 1, a, { hp: 10 }); for (const k of mine) add(g, k, 1, ok.pop()); for (const k of his) add(g, k, 0, ok.shift()); g.players[1].funds = funds; play(g, { do: 'go', u: u.id, path: [c], then: 'hit', at: g.grid[a].id }); play(g, { do: 'end' }); return g; };
+const bought = (g, lv = 'hard') => { const l = []; for (const cmd of think(g, lv)) { play(g, cmd); if (cmd.do === 'make') l.push(cmd.kind); if (g.turn !== 1 || g.over) break; } return l; };
+test('被咬了、手里又没有追得上它的：买得起战斗机就买一架，两架隐形机才配一架；新兵不管', () => {
+  assert.equal(bought(bitten('hard', ['tank', 'heavy'], [], 26000)).filter(k => k === 'jet').length, 1); assert.equal(bought(bitten('easy', ['tank', 'heavy'], [], 26000), 'easy').filter(k => k === 'jet').length, 0);
+});
+test('家底比他薄得多：不为一架隐形机买战斗机，也不停产攒钱，先顾前线（第 31 份棋谱里它为一架没开过火的停了产，再把两万砸进去）', () => {
+  const rich = bitten('hard', ['tank', 'tank'], ['heavy', 'heavy', 'tank'], 26000), l = bought(rich); assert.ok(!l.includes('jet'), l.join()); assert.ok(rich.players[1].funds < 8000, `还剩 ${rich.players[1].funds}`);
+  const poor = bitten('hard', ['tank', 'tank'], ['heavy', 'heavy', 'tank'], 13000), left = (bought(poor), poor.players[1].funds); assert.ok(left < 5000, `还剩 ${left}`);
 });
 test('五十队满了还被隐形机咬：不许再去买战斗机（噩梦推演里撞上这个会整局报错）', () => {
   const { g, G, c } = field(), u = add(g, 'ghost', 0, c, { hide: true }), a = G.nb[c][0]; add(g, 'inf', 1, a, { hp: 10 }); for (let x = G.n - 1; g.units.filter(q => q.p === 1).length < 51; x--) if (!g.grid[x] && [T.plain, T.road, T.wood].includes(g.t[x]) && G.dist(x, c) > 1) add(g, 'inf', 1, x); g.players[1].funds = 90000;
