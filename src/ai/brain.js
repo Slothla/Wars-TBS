@@ -22,10 +22,12 @@ import { decide } from './ahead.js';
 // dare 家底至少有他的几成，才舍得专门花钱买战斗机去抓。再薄就先顾前线
 // chase 天上飞的，比我快、又打不着我的（防空车、巡洋舰、航母看战斗机），它不会送上门来，追也追不上，只算几成
 // navy 船的分量再乘几倍：t_ 开头那些是在陆地图上练出来的，嫌船贵，有港口的图上几乎不造
+// shore 岸上的家底不到他的几成，就算顶不住了：打不了地面的少买，钱也别再攒，见 ashore
+// gap 先补没人管得了的：数越大，手里已经有东西对付的，越不值得再为它花钱，见 bare
 // foil 把占楼的打到占不完，抵得上打死的几成。只管塔格的兵，擦破点皮拦不住她；精锐以下不看
 // 其余的是权衡用的系数，由 tools/tune.mjs 让它自己跟自己打几千局调出来，手改之前先看看那边
 export const BASE = {
-  noise: 0, build: 1, patience: 0.75, hoard: 1.5, hunt: 1, dare: 0.8, chase: 0.3, navy: 6, foil: 0.8,
+  noise: 0, build: 1, patience: 0.75, hoard: 1.5, hunt: 1, dare: 0.8, chase: 0.3, navy: 6, shore: 0.8, gap: 1, foil: 0.8,
   fear: 1.09, bold: 1, brave: 1.83, aim: 0.9, focus: 0.425, kill: 0.0971, take: 0.522, base: 0.211, thief: 0.6, body: 1933, first: 352,
   cage: 0.0459, gun: 1.1, haul: 0.242, shy: 1.99, wall: 0.195, wall2: 0.325, herd: 1, leash: 1, dart: 3,
   greed: 0.722, foe: 0.708, done: 4.67, begin: 0.0741, grab: 1.48, slowly: 0.479,
@@ -35,7 +37,7 @@ export const BASE = {
 };
 // 会用炮、几座厂一起算账之前的名将。“精锐”是拿它和老兵掺出来的，留着，免得低难度跟着变
 const PLAIN = {
-  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, dare: 0, chase: 1, navy: 1, foil: 0,
+  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, dare: 0, chase: 1, navy: 1, shore: 0, gap: 0, foil: 0,
   fear: 1.27, bold: 0.981, brave: 1.88, aim: 0.444, focus: 0.363, kill: 0.181, take: 0.449, base: 0.206, thief: 0.608, body: 1440, first: 434,
   cage: 0.1, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0, dart: 0,
   greed: 0.735, foe: 0.47, done: 3.52, begin: 0.163, grab: 1.6, slowly: 0.683,
@@ -45,7 +47,7 @@ const PLAIN = {
 };
 // 没练过的老系数，留给低难度用
 const GREEN = {
-  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, dare: 0, chase: 1, navy: 1, foil: 0,
+  noise: 0, build: 1, patience: 0.75, hoard: 0, hunt: 0, dare: 0, chase: 1, navy: 1, shore: 0, gap: 0, foil: 0,
   fear: 0.8, bold: 0.4, brave: 1.1, aim: 0.55, focus: 0.36, kill: 0.35, take: 0.95, base: 0.35, thief: 0.8, body: 900, first: 400,
   cage: 0, gun: 0, haul: 1, wall: 0, wall2: 0, shy: 1, thrift: 0, need: 0, dish: 0, soak: 0, herd: 0, leash: 0, dart: 0,
   greed: 1.15, foe: 1.45, done: 1.25, begin: 0.4, grab: 0.5, slowly: 0.84,
@@ -97,7 +99,7 @@ export const WAYS = {
   echo: { fear: 0.91, aim: 1.16, focus: 1.1, kill: 1.11, first: 0.79, gun: 0.85, wall: 1.25, greed: 0.76, pull: 0.75, fix: 0.9, foot: 1.09, more: 1.17, soak: 1.3, t_inf: 0.61, t_at: 1.19, t_recon: 0.69, t_tank: 0.85, t_flak: 1.11, t_sam: 1.12, t_heavy: 0.91, t_heli: 0.8, t_jet: 0.72, t_ghost: 0.66, t_cruiser: 1.41, t_sub: 0.86, t_ship: 1.24 },
 };
 // 名将和噩梦的脾气 = 底子 × 这个指挥官的打法 × 临时改的几样。style 里 cast、buy、patience 是直接给的，别的都是倍数；raw 是整套直接给，练系数用
-const FLAT = new Set(['cast', 'buy', 'patience']), tuned = new WeakMap(), plain = {};
+const FLAT = new Set(['cast', 'buy', 'patience', 'shore', 'gap']), tuned = new WeakMap(), plain = {};
 function temper(id, style = plain) {
   if (style.raw) return style.raw; let by = tuned.get(style); if (!by) tuned.set(style, by = {}); if (by[id]) return by[id];
   const P = { ...BASE }; for (const k in WAYS[id]) P[k] *= WAYS[id][k]; for (const k in style) P[k] = FLAT.has(k) ? style[k] : P[k] * style[k]; P.pull = Math.min(0.9, P.pull); return by[id] = P;
@@ -717,7 +719,7 @@ function choose(m, c, later, held = 0) {
 
   if (m.P.thrift > 0.4) {                                                    // 几座厂一起算账：这座造什么，要看剩下的钱在后面几座还能换来多少
     const quiet = m.P.buy === 'save' || waiting, worth = new Map(), of = s => { const kind = coOf(me).helipad ? s : terrain(g, s).make; let l = worth.get(kind); if (!l) worth.set(kind, l = menuAt(g, s).filter(k => k.range && !(quiet && !k.foot) && priceOf(g, me, k) <= cash).map(k => [k, priceOf(g, me, k), (k.id === 'inf' && foot < want ? Math.max(m.P.need, quality(m, k, s, count)) : quality(m, k, s, count)) * k.cost + (quick(k) ? m.P.dart * m.strike(k, s) : 0)])); return l; };
-    const unit = 500, n = Math.floor(cash / unit); let rest = Float64Array.from({ length: n + 1 }, (_, i) => i * unit * m.P.thrift);
+    const unit = 500, n = Math.floor(cash / unit), left = m.P.thrift * ashore(m); let rest = Float64Array.from({ length: n + 1 }, (_, i) => i * unit * left);
     for (const s of later) { const next = rest.slice(); for (const [, price, v] of of(s)) { const d = Math.ceil(price / unit); for (let i = d; i <= n; i++) { const x = v + rest[i - d]; if (x > next[i]) next[i] = x; } } rest = next; }
     let top = [rest[n], null]; for (const [k, price, v] of of(c)) { const x = v + rest[Math.floor((cash - price) / unit)]; if (x > top[0]) top = [x, k]; }
     return top[1];
@@ -737,15 +739,36 @@ function touch(g, k, goal, c) {
   let all = roads.get(g); if (!all) roads.set(g, all = {}); const memo = all.touch ??= new Map(), key = (k.i * 4096 + goal) * 4096 + c; let v = memo.get(key); if (v !== undefined) return v; v = false;
   for (const s of g.geo.ring(goal, k.range[0], k.range[1])) if (stepCost(k.walk, g.t[s]) && far(g, k.walk, s)[c] < 999) { v = true; break; } memo.set(key, v); return v;
 }
+// 岸上还顶得住几成：打得了地面的陆军和飞机，跟对面最厚的那家比，有他的 P.shore 就算顶得住，交回 1。隔着海、走不到我家司令部的不算。
+// 船和战斗机守不住司令部，存着的钱也守不住。真人那局里，它的陆军三天从六万九塌到五千，人家都到家门口了，它还一天一艘潜艇
+const LAND = UNITS.filter(k => k.kind === 'land'), harms = UNITS.map(k => !!k.range && LAND.some(o => baseHit(k, o) > 5));      // 打得了地面的
+function ashore(m) {
+  if (!m.P.shore) return 1; if (m.dry_for === m.mine) return m.dry_is; const g = m.g, home = homeSpot(m), by = {};
+  const sum = l => l.reduce((n, u) => n + (harms[u.k.i] && (u.k.kind === 'air' || (u.k.kind === 'land' && far(g, u.k.walk, home)[u.c] < 999)) ? u.k.cost * u.hp : 0), 1);
+  for (const e of m.foe.concat(m.ghosts)) (by[e.p] ??= []).push(e);
+  m.dry_for = m.mine; return m.dry_is = Math.min(1, sum(m.mine) / Math.max(1, ...Object.values(by).map(sum)) / m.P.shore);      // 每买一件 mine 就换一份，重算
+}
+// 对面每种兵有多缺人管。先看手里现成的一回合打得掉它几成：一队一回合只打得了一样，按打哪样赚头大，分到各样头上。打得掉的多了就不缺，再添也是白添；没人打得了的最缺。
+// 以前只看单拿出来谁换血最赚，不看手里已经有什么：对面海上停着两艘战列舰，它就能连着好几天一天一艘潜艇
+function bare(m) {
+  if (!m.P.gap) return () => 1; if (m.bare_for === m.mine) return m.bare_is;
+  const kinds = new Map(), of = e => e.k.i * 2 + (e.hide ? 1 : 0), own = m.mine.flatMap(u => [u, ...(u.load ?? [])]).filter(u => u.k.range);
+  for (const e of m.foe.concat(m.ghosts)) { let t = kinds.get(of(e)); if (!t) kinds.set(of(e), t = { k: e.k, hide: e.hide, n: 0, w: 0, hit: 0 }); t.n += e.hp / 100; t.w += heft(m, e); }
+  const list = [...kinds.values()]; for (const u of own) { const on = list.map(t => bite(m, u.k, t)), sum = list.reduce((n, t, i) => n + t.w * on[i], 0); if (sum) list.forEach((t, i) => { t.hit += u.hp / 100 * on[i] * on[i] * t.w / sum; }); }
+  m.bare_for = m.mine; return m.bare_is = e => { const t = kinds.get(of(e)); return (0.25 + t.hit / t.n) ** -m.P.gap; };
+}
+const heft = (m, e) => (e.k.cost * e.hp / 100 + 600) * (m.pact ? 0.2 + 0.8 * m.want(e) : 1);
+// k 打一下 e 打得掉几成。藏着的只有几种兵打得着，隔着老远的炮更难；比我快又不会来惹我的，追不上
+const bite = (m, k, e) => (e.k.hide && e.hide && !e.k.hide.by.includes(k.id) ? 0 : Math.min(100, baseHit(k, e.k)) / 100 * (e.hide && k.indirect ? 0.4 : aloof(k, e.k) ? m.P.chase : 1));
 // 每花一块钱值多少：对着对面现在有的东西，打一下能打掉几倍身价、挨一下要掉几成，两边一比。永远大于零，不会因为对面有重坦就觉得什么都不值得买。
 // 潜艇下了水就一直潜着，挨打只算巡洋舰和潜艇的份；以前当它浮在水面上，谁都打得着，一局造不出半艘，全拿去造巡洋舰了
 function quality(m, k, c, count) {
-  const g = m.g, list = m.foe.concat(m.ghosts); let all = 0, dish = 0, soak = 0, near = 0;
-  for (const e of list) {
-    const w = (e.k.cost * e.hp / 100 + 600) * (m.pact ? 0.2 + 0.8 * m.want(e) : 1), can = !e.k.hide || !e.hide || e.k.hide.by.includes(k.id); all += w; if (touch(g, k, e.c, c)) near += w;
-    if (can) dish += w * Math.min(100, baseHit(k, e.k)) / 100 * e.k.cost / k.cost * (e.hide && k.indirect ? 0.4 : aloof(k, e.k) ? m.P.chase : 1); if (k.kind !== 'sea' || !k.hide || k.hide.by.includes(e.k.id)) soak += w * Math.min(100, baseHit(e.k, k)) / 100;
+  const g = m.g, gap = bare(m); let all = 0, open = 0, dish = 0, soak = 0, near = 0;
+  for (const e of m.foe.concat(m.ghosts)) {
+    const w = heft(m, e), o = w * gap(e); all += w; open += o; dish += o * bite(m, k, e) * e.k.cost / k.cost; if (touch(g, k, e.c, c)) near += w;
+    if (k.kind !== 'sea' || !k.hide || k.hide.by.includes(e.k.id)) soak += w * Math.min(100, baseHit(e.k, k)) / 100;
   }
-  let v = (m.P['t_' + k.id] ?? 0.3) * (k.kind === 'sea' ? m.navy : 1); if (all) v *= (dish / all + 0.08) ** m.P.dish / (soak / all + 0.25) ** m.P.soak * (0.2 + 0.8 * near / all); else v *= ['sam', 'jet', 'flak', 'carrier', 'cruiser', 'sub'].includes(k.id) ? 0.2 : 0.7;
+  let v = (m.P['t_' + k.id] ?? 0.3) * (k.kind === 'sea' ? m.navy : 1) * ashore(m) ** (!harms[k.i] ? 2 : k.kind === 'sea' ? 1 : 0); if (all) v *= (dish / open + 0.08) ** m.P.dish / (soak / all + 0.25) ** m.P.soak * (0.2 + 0.8 * near / all); else v *= ['sam', 'jet', 'flak', 'carrier', 'cruiser', 'sub'].includes(k.id) ? 0.2 : 0.7;
   const same = count(x => x === k), total = Math.max(4, count(x => !!x.range && !x.foot)); v *= 1 - Math.min(0.75, same / total * m.P.same * (k.foot ? 0.63 : 1));
   return v * m.jitter();
 }
@@ -755,7 +778,7 @@ function appeal(m, k, c, count) {
   // 对着对面现在有的东西挑：打得动多少、会被打掉多少，都按造价折算
   let all = 0, good = 0, bad = 0, reachable = 0;
   for (const e of list) {
-    const w = (e.k.cost * e.hp / 100 + 600) * (m.pact ? 0.2 + 0.8 * m.want(e) : 1), can = !e.k.hide || !e.hide || e.k.hide.by.includes(k.id); all += w;
+    const w = heft(m, e), can = !e.k.hide || !e.hide || e.k.hide.by.includes(k.id); all += w;
     if (far(g, k.walk, e.c)[c] < 999 || k.range[1] > 2) reachable += w;
     if (can) good += w * Math.min(1.4, baseHit(k, e.k) / 100 * Math.sqrt(e.k.cost / k.cost));
     bad += w * Math.min(1, baseHit(e.k, k) / 100) * (k.indirect ? 0.8 : 1);

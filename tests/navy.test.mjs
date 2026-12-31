@@ -62,12 +62,18 @@ test('电脑：大海图上真会造船，也真有修理船', () => {
   const map = MAPS.find(m => m.id === 'shore'), g = newGame({ map, seats: [{ cos: ['tide'], ai: 'hard' }, { cos: ['mil'], ai: 'hard' }], seed: 5 }); begin(g); const made = {}; while (!g.over && g.day < 22) { const t = g.turn; for (const c of think(g, 'hard')) { play(g, c); if (c.do === 'make') made[c.kind] = (made[c.kind] ?? 0) + 1; if (g.over || g.turn !== t) break; } if (!g.over && g.turn === t) play(g, { do: 'end' }); }
   const fleet = UNITS.filter(k => k.kind === 'sea' && k.range).reduce((n, k) => n + (made[k.id] ?? 0), 0); assert.ok(fleet >= 4, `战船 ${fleet} 艘`); assert.ok(made.mender >= 1, '修理船'); assert.ok(priceOf(g, g.players[0], U.mender) <= 7500);
 });
-// 对岸，蓝方手里三万八，港口空着。his 是红方有什么：船放海上，别的放他自家那半边
-const shop = (his, more = 0) => {
-  const map = MAPS.find(m => m.id === 'shore'), g = newGame({ map, seats: [{ cos: ['tide'], ai: null }, { cos: ['liv'], ai: 'hard' }], seed: 5 }); begin(g); const W = g.map.w, free = f => [...Array(g.geo.n).keys()].filter(c => !g.grid[c] && f(TERRAIN[g.t[c]], c % W)), sea = free((t, x) => t.id === 'sea' && x > 8 && x < 14), land = free((t, x) => ['plain', 'road'].includes(t.id) && x < 8);
-  for (const [k, n] of Object.entries(his)) for (let i = 0; i < n; i++) put(g, make(g, k, 0, (U[k].kind === 'sea' ? sea : land).pop())); play(g, { do: 'end' }); g.players[1].funds = 38000 + more; const l = []; for (const c of think(g, 'hard')) { play(g, c); if (c.do === 'make') l.push(c.kind); if (g.turn !== 1 || g.over) break; } return l;
+// 对岸，蓝方手里三万八，港口空着。his 是红方有什么，mine 是蓝方有什么：船放海上，别的放自家那半边
+const shop = (his, mine = { tank: 4, inf: 8 }) => {
+  const map = MAPS.find(m => m.id === 'shore'), g = newGame({ map, seats: [{ cos: ['tide'], ai: null }, { cos: ['liv'], ai: 'hard' }], seed: 5 }); begin(g); const W = g.map.w, free = f => [...Array(g.geo.n).keys()].filter(c => !g.grid[c] && f(TERRAIN[g.t[c]].id, c % W)), dry = t => t === 'plain' || t === 'road', sea = [free((t, x) => t === 'sea' && x > 8 && x < 14), free((t, x) => t === 'sea' && x >= 16)], land = [free((t, x) => dry(t) && x < 8), free((t, x) => dry(t) && x >= W - 8).reverse()];
+  [his, mine].forEach((l, p) => { for (const [k, n] of Object.entries(l)) for (let i = 0; i < n; i++) put(g, make(g, k, p, (U[k].kind === 'sea' ? sea : land)[p].pop())); }); play(g, { do: 'end' }); g.players[1].funds = 38000; const l = []; for (const c of think(g, 'hard')) { play(g, c); if (c.do === 'make') l.push(c.kind); if (g.turn !== 1 || g.over) break; } return l;
 };
 test('电脑：对面是战列舰和战斗机，就造潜艇、战列舰。巡洋舰挠不动战列舰，战斗机又不会来惹船，航母也别造（第 32 份棋谱：三艘巡洋舰追着战斗机满海跑）', () => {
   for (const his of [{ ship: 1, jet: 2, tank: 2, inf: 8 }, { ship: 1, jet: 1, tank: 2, flak: 1, lift: 2, inf: 8 }]) { const l = shop(his); assert.ok(l.includes('sub') || l.includes('ship'), l.join()); assert.ok(!l.includes('cruiser') && !l.includes('carrier'), l.join()); }
 });
 test('电脑：对面是潜艇和直升机，还是得造巡洋舰', () => { const l = shop({ sub: 2, heli: 3, inf: 6 }); assert.ok(l.includes('cruiser'), l.join()); });
+// 第 33 份棋谱：陆军三天塌光，人家到了家门口，它还一天一艘潜艇，一共五艘
+const ARMY = { tank: 4, mlrs: 2, arty: 4, flak: 2, bomber: 2, inf: 8 }, HOLD = { tank: 4, mlrs: 3, arty: 4, giant: 1, flak: 2, inf: 8 };
+test('电脑：岸上还撑得住，就拿潜艇去打他的舰队；岸上顶不住了，打不了地面的船和战斗机一样都不造', () => {
+  const his = { ship: 2, carrier: 1, cruiser: 1, ...ARMY }, even = shop(his, HOLD), thin = shop(his, { arty: 1, inf: 4 }); assert.ok(even.includes('sub'), '撑得住：' + even.join()); assert.ok(!thin.some(k => ['sub', 'cruiser', 'carrier', 'jet'].includes(k)), '顶不住：' + thin.join());
+});
+test('电脑：两艘战列舰，手里已经有三艘潜艇，就别再造第四艘', () => { const l = shop({ ship: 2, ...ARMY }, { ...HOLD, sub: 3 }); assert.ok(l.length > 1 && !l.includes('sub'), l.join()); });
