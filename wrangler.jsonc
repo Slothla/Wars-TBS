@@ -1,0 +1,12 @@
+// 给 Cloudflare 看的：把游戏网页和存档小服务器（cloud/worker.js）一起放上去。只在 GitHub Pages 上玩的话用不着这个文件。
+// 存档放在一个 Durable Object 里，不用另外建库、建桶。自己的域名在后台加，不写在这里。怎么搭看 docs/跨端存档.md
+{
+  "name": "wars-tbs",
+  "main": "cloud/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/cloud/*"] },
+  "durable_objects": { "bindings": [{ "name": "BOX", "class_name": "Box" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Box"] }]
+}

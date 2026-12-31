@@ -22,6 +22,7 @@ import { LEVEL_NAME, truce } from '../ai/brain.js';
 import { spent } from '../ai/spent.js';
 import { newTape, midTape, fits, asWas, toText } from '../rules/tape.js';
 import { check as lookNew, swap as takeNew } from './fresh.js';
+import { cloud } from './cloud.js';
 import { sound, audio, wake } from '../audio.js';
 
 // ── 弹窗 ──
@@ -37,13 +38,19 @@ export function newer() {
   else if (S.mode === 'idle') say('有新版了。点“菜单”里的“换上新版”，这局接着打', 6000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.g) lookNew(300, newer); });
+export const seeNew = () => lookNew(0, newer);
 
 // ── 标题 ──
 export function title() {
-  leave(); S.run++; $('sheet').hidden = true; $('end').hidden = true; $('app').dataset.screen = 'title'; clearUi(); const s = readSave();
-  $('title').replaceChildren(el('div', { class: 'poster' }, el('h1', {}, '沙盘战争'), el('p', {}, '同样的兵，不同的人。'), el('div', { class: 'keys' }, s ? el('button', { class: 'btn main', onclick: () => { wake(); resume(s); } }, '继续', el('small', {}, `${s.g.map.name}，第 ${s.g.day} 天`)) : null, el('button', { class: `btn${s ? '' : ' main'}`, onclick: () => { wake(); sound('pick'); setup(); } }, '开战'), anySaved() ? el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); vault(); } }, '存档') : null, el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); atlas(); } }, '地图'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); pedia(); } }, '图鉴'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); settings(); } }, '设置')), BUILD ? el('small', { class: 'ver' }, `${BUILD} 更新`) : null)); $('title').hidden = false; if (S.newer) newer(); lookNew(60, newer);
+  leave(); S.run++; $('sheet').hidden = true; $('end').hidden = true; $('app').dataset.screen = 'title'; clearUi();
+  $('title').replaceChildren(el('div', { class: 'poster' }, el('h1', {}, '沙盘战争'), el('p', {}, '同样的兵，不同的人。'), keys(), BUILD ? el('small', { class: 'ver' }, `${BUILD} 更新`) : null)); $('title').hidden = false; if (S.newer) newer(); lookNew(60, newer);
   demo();
 }
+// 标题页那排按钮。云端的存档到了，只换这一排，后头的演示接着跑
+function keys() {
+  const s = readSave(); return el('div', { class: 'keys' }, s ? el('button', { class: 'btn main', onclick: () => { wake(); resume(s); } }, '继续', el('small', {}, `${s.g.map.name}，第 ${s.g.day} 天`)) : null, el('button', { class: `btn${s ? '' : ' main'}`, onclick: () => { wake(); sound('pick'); setup(); } }, '开战'), cloud.can || anySaved() ? el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); vault(); } }, '存档', cloud.here && !cloud.on ? el('small', {}, '手机电脑接着打') : null) : null, el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); atlas(); } }, '地图'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); pedia(); } }, '图鉴'), el('button', { class: 'btn', onclick: () => { wake(); sound('tap'); settings(); } }, '设置'));
+}
+export const rekey = () => { if ($('app').dataset.screen === 'title') $('title').querySelector('.keys')?.replaceWith(keys()); };
 export const clearUi = () => { for (const id of ['acts', 'odds', 'card', 'duel', 'banner', 'cutin']) $(id).hidden = true; $('pops').replaceChildren(); delete $('app').dataset.fight; say(''); };
 function demo() { S.demo = true; S.tape = null; S.watch = true; S.me = 0; S.fast = false; const g = load(structuredClone(DEMO)); g.players.forEach(p => { p.ai = 'normal'; }); enter(g); S.board.now.yaw = S.board.goal.yaw += 0.5; next(); }
 function enter(g) { S.g = g; S.pacts = {}; S.eye = null; S.low = new Map(); S.knownBy = g.players.map(() => [...g.own]); S.known = S.knownBy[S.me]; S.board.skip = false; S.duel.on = false; S.board.mine = S.demo || S.watch ? -1 : g.own.findIndex((o, c) => o === S.me && TERRAIN[g.t[c]].id === 'hq'); S.board.setGame(g); learn(); refresh(); pads(); S.board.fit(); S.board.home(true); settle(); refresh(); S.at = null; card(null); S.danger = false; clear(); if (S.demo) { S.board.goal.pitch = 0.74; S.board.goal.dist = S.board.base * 0.86; S.board.now = { ...S.board.goal }; } }

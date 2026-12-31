@@ -1,7 +1,7 @@
 // 地图工坊：自己画的、随机出的、AI 画的、别人送的图都收在这儿。
 // 存在这台设备的浏览器里，清了浏览器数据就没了，要紧的图记得留一份分享码。
 import { S, readMaps, keepMaps } from './state.js';
-import { el, minimap, copyText } from './bits.js';
+import { el, input, minimap, copyText } from './bits.js';
 import { sheet, shut, seg, setup } from './menu.js';
 import { say } from './hud.js';
 import { craft } from './craft.js';
@@ -17,7 +17,7 @@ import { trial } from '../ai/bout.js';
 import { sound } from '../audio.js';
 
 const BY = { hand: '自己画的', dice: '随机出的', ai: 'AI 画的', gift: '别人送的' }, MANY = 80;
-let shelf = null; export const mine = () => (shelf ??= readMaps());
+let shelf = null; export const mine = () => (shelf ??= readMaps()), reshelf = () => { shelf = null; };      // 别的设备上画的图到了，重新从存的地方拿
 export const seatsOf = m => (m.fold === 'quad' ? 4 : m.seats ?? 2), mapOf = id => MAPS.find(m => m.id === id) ?? mine().find(x => x.key === id)?.map ?? null;
 // 随机出的图，点开看看不算收下，只放在手里。开战、改、复制、点“先留着”才真的存；没收下的，下回翻地图就清掉
 const loose = new Set(), store = () => keepMaps(mine().filter(x => !loose.has(x.key)));
@@ -31,7 +31,6 @@ export function keep({ key = null, by = 'hand', map, hurt = 0, held = false }) {
 const find = key => mine().find(x => x.key === key), drop = key => { loose.delete(key); shelf = mine().filter(x => x.key !== key); store(); };
 const facts = m => { const b = unfold({ ...m, extra: [] }), n = b.t.filter((k, c) => TERRAIN[k].hold && b.own[c] < 0).length, sea = b.t.some(k => TERRAIN[k].sea); return `${b.w}×${b.h}，${b.seats} 家打，${n} 座楼可抢${sea ? '，有海' : ''}`; };
 const pic = (m, px) => { try { return minimap(m, px); } catch { return el('i', { class: 'lost' }, '坏了'); } };
-const input = (cls, ph, label, val = '', props = {}) => { const n = el(props.rows ? 'textarea' : 'input', { class: 'inp ' + cls, placeholder: ph, 'aria-label': label, ...props }); n.value = val; return n; };
 
 // ── 目录 ──
 export function atlas() {

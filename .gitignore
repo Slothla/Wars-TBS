@@ -3,3 +3,4 @@ node_modules/
 .sheet.html
 .board.html
 .duel.html
+.wrangler/

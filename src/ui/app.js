@@ -9,6 +9,7 @@ import { place } from './play.js';
 import { listen } from './input.js';
 import { rate, FINE, SHRINK, Pulse, Lag } from './pace.js';
 import { staff } from '../ai/crew.js';
+import { start as cloudUp } from './cloud.js';
 import { audio } from '../audio.js';
 
 const say = text => { $('boot').textContent = text; };
@@ -46,7 +47,7 @@ try {
   let cut = 0; $('view').addEventListener('webglcontextlost', () => { tell('显卡断了一下，正在接回来', 0); clearTimeout(cut); cut = setTimeout(() => tell('画面没接回来，刷新一下就好，这局存着的', 0), 8000); });
   $('view').addEventListener('webglcontextrestored', () => { clearTimeout(cut); S.board.dirty = true; opt.gear = Math.min(SHRINK.length - 1, opt.gear + 1); keepOpt(); S.applyQuality(); tell('接回来了，清晰度降了一档'); });
   // 页面更新后接着上次的局面，不用从标题重来
-  const hot = window.claude?.hot, go = d => { (d?.playing && readSave() ? resume : title)(); $('boot').hidden = true; ask(); };
+  const hot = window.claude?.hot, go = d => { (d?.playing && readSave() ? resume : title)(); $('boot').hidden = true; ask(); cloudUp(); };
   hot?.snapshot?.(() => ({ playing: !!S.g && !S.demo })); if (hot?.ready) hot.ready(d => go(d ?? {})); else go({});
   window.SandTable = S;
 } catch (e) { console.error(e); say(/webgl|context/i.test(String(e)) ? '这台设备打不开 3D 画面。换个浏览器，或者在浏览器设置里打开硬件加速再试。' : '没能启动。刷新一下试试，还不行就把这行字发给我：' + e.message); }

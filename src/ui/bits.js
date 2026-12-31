@@ -11,6 +11,7 @@ export function el(tag, props = {}, ...kids) {
   for (const [k, v] of Object.entries(props)) { if (v === undefined || v === null || v === false) continue; if (k === 'class') n.className = v; else if (k === 'style') n.style.cssText = v; else if (k === 'html') n.innerHTML = v; else if (k.startsWith('on') || (k in n && typeof v !== 'string')) n[k] = v; else n.setAttribute(k, v === true ? '' : v); }
   n.append(...kids.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false)); return n;
 }
+export const input = (cls, ph, label, val = '', props = {}) => { const n = el(props.rows ? 'textarea' : 'input', { class: 'inp ' + cls, placeholder: ph, 'aria-label': label, ...props }); n.value = val; return n; };
 export const money = n => Math.round(n).toLocaleString('en-US');
 export const paintArmy = (n, p) => { const a = ARMIES[p]; n.style.setProperty('--army', a.color); n.style.setProperty('--deep', a.deep); n.style.setProperty('--pale', a.pale); return n; };
 

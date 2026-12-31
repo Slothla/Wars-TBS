@@ -1,0 +1,7 @@
+# 放到 Cloudflare 上的只有打包好的网页、立绘和版本号，别的都不上传
+*
+!index.html
+!version.txt
+!_headers
+!art
+!art/**
