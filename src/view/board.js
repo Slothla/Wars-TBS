@@ -22,7 +22,7 @@ const angle = (from, to) => { let d = (to - from) % (Math.PI * 2); if (d > Math.
 const badges = new Map();
 function badge(text, kind, color = '#17212b') {
   const id = text + kind + color; if (badges.has(id)) return badges.get(id);
-  const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d', { willReadFrequently: true }); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';      // 放在内存里画，显卡断线也不会白掉
   if (kind === 'hp') { x.font = '88px "Slant", system-ui, sans-serif'; x.lineWidth = 18; x.strokeStyle = '#17212b'; x.strokeText(text, 46, 52); x.fillStyle = '#fff'; x.fillText(text, 46, 52); }
   else { x.fillStyle = color; x.beginPath(); x.moveTo(20, 8); x.lineTo(92, 8); x.lineTo(78, 88); x.lineTo(6, 88); x.closePath(); x.fill(); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 5; x.stroke(); x.font = '62px "Slant", system-ui, sans-serif'; x.fillStyle = kind === 'dark' ? '#17212b' : '#fff'; x.fillText(text, 47, 51); }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const m = new T.SpriteMaterial({ map: t, depthTest: false, transparent: true }); badges.set(id, m); return m;
@@ -55,6 +55,9 @@ export class Board {
     this.dirty = true;
     if (this.ground) { this.ground.build(L); this.buildProps(); }
   }
+
+  // 显卡断过一次再接回来：模型、地皮 three 自己会补，可小牌子、路、边框上的字是先画在画布上再贴过去的，画布跟着一起白了，得重画
+  redo() { badges.forEach(m => { m.map.dispose(); m.dispose(); }); badges.clear(); for (const o of this.units.values()) if (o.hp.visible) o.hp.material = badge(String(o.n), 'hp'); this.ground?.redraw(); this.dirty = true; }
 
   // ── 摆盘 ──
   setGame(g) {

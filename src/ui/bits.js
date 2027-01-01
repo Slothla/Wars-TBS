@@ -41,7 +41,7 @@ export const shield = n => el('span', { class: 'def', 'aria-label': `防御 ${n}
 // 小地图
 const COLOR = { plain: '#a9c27a', wood: '#5d9257', mount: '#a4988a', road: '#d5ccba', bridge: '#c9b98f', river: '#7cc4cd', sea: '#4b9dba', reef: '#3f89a5', shoal: '#ead9ac', silo: '#c4c8c2', husk: '#8d9492' };
 export function minimap(m, px = 8, g = null) {
-  const b = g ? { w: g.map.w, h: g.map.h, t: g.t, own: g.own, units: [] } : unfold(m), c = el('canvas', { width: b.w * px, height: b.h * px, class: 'mini' }), x = c.getContext('2d');
+  const b = g ? { w: g.map.w, h: g.map.h, t: g.t, own: g.own, units: [] } : unfold(m), c = el('canvas', { width: b.w * px, height: b.h * px, class: 'mini' }), x = c.getContext('2d', { willReadFrequently: true });
   b.t.forEach((k, i) => { const X = i % b.w * px, Y = ((i / b.w) | 0) * px, t = TERRAIN[k]; x.fillStyle = COLOR[t.id] ?? '#cfd2cb'; x.fillRect(X, Y, px, px); if (t.id === 'mount') { x.fillStyle = '#857a6d'; x.beginPath(); x.moveTo(X + px * 0.12, Y + px * 0.86); x.lineTo(X + px * 0.5, Y + px * 0.16); x.lineTo(X + px * 0.88, Y + px * 0.86); x.fill(); } if (t.hold) { x.fillStyle = b.own[i] >= 0 ? ARMIES[b.own[i]].color : '#8b959a'; const q = t.id === 'hq' ? 0 : px * 0.14; x.fillRect(X + q, Y + q, px - q * 2, px - q * 2); if (t.id !== 'city') { x.fillStyle = '#fff'; const r = px * (t.id === 'hq' ? 0.24 : 0.34); x.fillRect(X + r, Y + r, px - r * 2, px - r * 2); } } });
   return c;
 }

@@ -213,6 +213,9 @@ export class Ground {
     const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.premultiplyAlpha = true; SHARED.uDecal.value?.dispose(); SHARED.uDecal.value = t;
   }
 
+  // 画在画布上的两样重来一遍：地上的路，边框上的字
+  redraw() { this.paint(); const q = this.quarter; this.quarter = null; this.face(q); }
+
   // 托盘边框，上面印坐标
   tray() {
     const { w, h, look: L } = this, r = 0.42, y = -0.2, mat = new T.MeshLambertMaterial({ color: L.rim }), box = (a, b, x, z) => { const m = new T.Mesh(new T.BoxGeometry(a, FLOOR * -1 + y + 0.12, b), mat); m.position.set(x, (FLOOR - 0.12 + y) / 2, z); m.castShadow = m.receiveShadow = true; this.group.add(m); };

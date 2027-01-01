@@ -43,9 +43,11 @@ try {
     S.board.update(dt); S.duel.update(dt); S.board.render(); S.duel.render(); if (!$('acts').hidden || !$('odds').hidden) place();
     step > 30 ? nap(step - 14) : ask();
   };
-  // 显卡驱动重启、合盖再打开，画面会断一下。three 自己会接回来，只有影子得重画。多半是显卡累着了，顺手降一档
-  let cut = 0; $('view').addEventListener('webglcontextlost', () => { tell('显卡断了一下，正在接回来', 0); clearTimeout(cut); cut = setTimeout(() => tell('画面没接回来，刷新一下就好，这局存着的', 0), 8000); });
-  $('view').addEventListener('webglcontextrestored', () => { clearTimeout(cut); S.board.dirty = true; opt.gear = Math.min(SHRINK.length - 1, opt.gear + 1); keepOpt(); S.applyQuality(); tell('接回来了，清晰度降了一档'); });
+  // 显卡驱动重启、合盖再打开，画面会断一下；手机上切去别的软件再回来，显存也常常已经被收走了。three 自己会接，画布上的底稿得我们重画，见 board 的 redo。
+  // 人正看着的时候断的，多半是显卡累着了，顺手降一档；切走那阵子断的不怪它，不降
+  let cut = 0, back = -1e9, tired = false; document.addEventListener('visibilitychange', () => { back = performance.now(); });
+  $('view').addEventListener('webglcontextlost', () => { tired = !document.hidden && performance.now() - back > 3000; tell('显卡断了一下，正在接回来', 0); clearTimeout(cut); cut = setTimeout(() => tell('画面没接回来，刷新一下就好，这局存着的', 0), 8000); });
+  $('view').addEventListener('webglcontextrestored', () => { clearTimeout(cut); S.board.redo(); if (tired) { opt.gear = Math.min(SHRINK.length - 1, opt.gear + 1); keepOpt(); S.applyQuality(); } tell(tired ? '接回来了，清晰度降了一档' : ''); });
   // 页面更新后接着上次的局面，不用从标题重来
   const hot = window.claude?.hot, go = d => { (d?.playing && readSave() ? resume : title)(); $('boot').hidden = true; ask(); cloudUp(); };
   hot?.snapshot?.(() => ({ playing: !!S.g && !S.demo })); if (hot?.ready) hot.ready(d => go(d ?? {})); else go({});
